@@ -907,16 +907,32 @@
         ]
       };
 
-      const isVertexExpress = apiKey.startsWith("AQ.");
-      const endpoints = isVertexExpress
-        ? [
-            `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
-          ]
-        : [
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`
-          ];
+      // Tự động hỏi Google danh sách model Flash mới nhất đang mở cho API Key này (tránh lỗi đổi tên model)
+      let modelNames = ["gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-3-flash-preview"];
+      try {
+        const listResp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+        );
+        if (listResp.ok) {
+          const listJson = await listResp.json();
+          const avail = (listJson.models || [])
+            .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+            .map((m) => (m.name || "").replace(/^models\//, ""))
+            .filter((n) => n && !n.includes("embedding") && !n.includes("imagen") && !n.includes("veo"));
+          const flashes = avail.filter((n) => n.includes("flash") && !n.includes("tts") && !n.includes("audio"));
+          if (flashes.length) {
+            // Ưu tiên bản mới nhất (số phiên bản cao hơn lên trước)
+            flashes.sort().reverse();
+            modelNames = [...new Set([...flashes.slice(0, 4), ...avail.slice(0, 2)])];
+          } else if (avail.length) {
+            modelNames = avail.slice(0, 4);
+          }
+        }
+      } catch (_) {}
+
+      const endpoints = modelNames.map(
+        (m) => `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`
+      );
 
       let data = null;
       let lastErr = "";
