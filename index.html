@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_11" />
+  <link rel="stylesheet" href="styles.css?v=20261225_12" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -43,6 +43,7 @@
       <div class="tool-group">
         <button id="btn-zalo" class="icon-btn" title="Nhập nhanh đầu việc từ tin nhắn hoặc chụp cửa sổ Zalo">✨ Zalo</button>
         <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Báo cáo Excel">📊 Báo cáo</button>
+        <button id="btn-cafe" class="icon-btn sq" title="Góc Cà phê · Order nước, Chia tiền & Chat vui">☕</button>
         <span class="tool-sep"></span>
         <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
         <button id="btn-sync" class="icon-btn sq" title="Cấu hình Công ty, API Key & Xuất/Nhập dữ liệu">⚙️</button>
@@ -168,6 +169,86 @@
 
   <div id="hint-bar">Kéo: Xoay · Cuộn: Zoom · Click phòng: Chi tiết</div>
   <div id="toast"></div>
+
+  <!-- Cafe Order, Split Bill & Office Chat Modal -->
+  <div id="cafe-modal" class="modal-backdrop">
+    <div class="modal-card wide" style="width:740px">
+      <div class="modal-head">
+        <div>
+          <h3 style="margin:0">☕ Góc Cà phê · Order nước &amp; Tám chuyện</h3>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Đặt nước chung, tự chia tiền ship/giảm giá &amp; nhắn tin hiện bong bóng ngay trên 3D</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="modal-tabs">
+            <button id="tab-cafe-order" class="modal-tab on">🧋 Order &amp; Chia tiền</button>
+            <button id="tab-cafe-chat" class="modal-tab">💬 Chat Góc Cà phê</button>
+          </div>
+          <button id="btn-close-cafe" class="close-btn">&times;</button>
+        </div>
+      </div>
+
+      <!-- Pane 1: Order & Split Bill -->
+      <div id="pane-cafe-order" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+        <div>
+          <div class="section-label">Chọn nhanh món phổ biến</div>
+          <div id="drink-presets" class="drink-presets">
+            <button class="preset-chip" data-name="Cà phê sữa đá" data-price="29000">☕ CF sữa đá · 29k</button>
+            <button class="preset-chip" data-name="Bạc xỉu" data-price="32000">🥛 Bạc xỉu · 32k</button>
+            <button class="preset-chip" data-name="Trà sữa trân châu" data-price="39000">🧋 Trà sữa · 39k</button>
+            <button class="preset-chip" data-name="Trà đào cam sả" data-price="35000">🍑 Trà đào · 35k</button>
+            <button class="preset-chip" data-name="Matcha Latte" data-price="42000">🍵 Matcha · 42k</button>
+            <button class="preset-chip" data-name="Nước ép cam" data-price="35000">🍊 Ép cam · 35k</button>
+          </div>
+          <div style="display:grid;grid-template-columns:135px 1fr 95px 120px auto;gap:6px">
+            <select id="cafe-person" class="field-input"></select>
+            <input id="cafe-drink" class="field-input" type="text" placeholder="Tên món nước..." />
+            <input id="cafe-price" class="field-input" type="number" step="1000" placeholder="Giá (đ)" />
+            <input id="cafe-note" class="field-input" type="text" placeholder="Ít đường/đá..." />
+            <button id="btn-cafe-add" class="btn-primary">+ Đặt</button>
+          </div>
+        </div>
+
+        <div class="summary-table-wrap" style="max-height:240px">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Người đặt</th>
+                <th>Món &amp; Ghi chú</th>
+                <th>Giá gốc</th>
+                <th>Phải trả (sau chia)</th>
+                <th>Đã CK</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="cafe-order-tbody"></tbody>
+          </table>
+        </div>
+
+        <div class="cafe-bill-box">
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+            <span>🚚 Ship (đ): <input id="cafe-ship" class="field-input" type="number" step="1000" value="15000" style="width:82px;padding:4px 6px" /></span>
+            <span>🎟 Giảm giá (đ): <input id="cafe-discount" class="field-input" type="number" step="1000" value="0" style="width:82px;padding:4px 6px" /></span>
+          </div>
+          <div style="font-weight:700;color:var(--accent)" id="cafe-total-text">Tổng bill: 0đ</div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
+          <button id="btn-cafe-clear" class="icon-btn" style="height:34px">🧹 Tạo kèo mới</button>
+          <button id="btn-cafe-copy" class="btn-primary">📋 Copy bill chia tiền gửi Zalo</button>
+        </div>
+      </div>
+
+      <!-- Pane 2: Chat Góc Cà phê -->
+      <div id="pane-cafe-chat" style="display:none;flex-direction:column;gap:10px;flex:1;min-height:0">
+        <div id="cafe-chat-list" class="chat-box"></div>
+        <div style="display:flex;gap:6px">
+          <select id="chat-sender" class="field-input" style="width:140px"></select>
+          <input id="chat-input" class="field-input" type="text" placeholder="Nhắn gì đó vui vui (sẽ hiện bong bóng ngay trên góc Cà phê 3D)..." style="flex:1" />
+          <button id="btn-chat-send" class="btn-primary">Gửi 💬</button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- Quick Import from Zalo Modal (Hỗ trợ dán chữ hoặc Ctrl+V ảnh chụp Zalo) -->
   <div id="zalo-modal" class="modal-backdrop">
@@ -483,8 +564,8 @@
   <!-- Local Three.js (Offline-ready) -->
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_11"></script>
-  <script src="office3d.js?v=20261225_11"></script>
-  <script src="app.js?v=20261225_11"></script>
+  <script src="data.js?v=20261225_12"></script>
+  <script src="office3d.js?v=20261225_12"></script>
+  <script src="app.js?v=20261225_12"></script>
 </body>
 </html>

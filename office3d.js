@@ -18,6 +18,8 @@ class VirtualOffice3D {
     this.roomEntries = {}; // roomId -> { room, floorId, hitMesh, highlightMesh, anchorPos, pillEl, group }
     this.animatedAvatars = [];
     this.animatedRings = [];
+    this.walkers = [];
+    this.speechBubbles = [];
     this.buildingColumns = null;
 
     // Camera transition state
@@ -290,7 +292,75 @@ class VirtualOffice3D {
     this.buildingColumns.visible = false;
     this.rootGroup.add(this.buildingColumns);
 
+    // Khởi tạo nhân sự đi dạo giao lưu trên Tầng 1 (sang phòng nhau nói chuyện & ra góc Cà phê)
+    this._initOfficeWalkers();
+
     this.setFloor(this.activeFloor, true);
+  }
+
+  _initOfficeWalkers() {
+    const f1 = this.floorGroups[1];
+    if (!f1) return;
+    this.walkers = [];
+    this.speechBubbles = [];
+
+    const walkerProfiles = [
+      { name: "Nhi", color: "#9333EA", gender: "female", home: [-8.2, 0.25] },
+      { name: "Nga", color: "#059669", gender: "female", home: [-2.8, 0.25] },
+      { name: "Chị Mai", color: "#B45309", gender: "female", home: [-2.8, 0.4] }
+    ];
+
+    const chatSpots = [
+      { name: "Góc Cà phê", x: 7.4, z: 2.8, lines: ["Chiều nay trà sữa không chị em ơi? 🧋", "Em 1 cà phê sữa ít đá nhé! ☕", "Ai mở kèo nước uống hôm nay nào? 🍑"] },
+      { name: "Phòng Chị Diệu", x: 2.6, z: 0.15, lines: ["Chị Diệu ơi ký giúp em tờ trình nhé~", "Hồ sơ pháp lý 70TS xong chưa chị? 📄"] },
+      { name: "Phòng Chị Phượng", x: 7.6, z: 0.15, lines: ["Chị Phượng ơi em gửi chứng từ nè!", "Trưa nay chị em ăn bún đậu không? 🥢"] },
+      { name: "Phòng Thiên", x: 2.6, z: 0.45, lines: ["Thiên ơi bản vẽ 70TS mới nhất đâu nhỉ?", "Chiều có uống cà phê chung không Thiên? ☕"] },
+      { name: "Góc Cà phê 2", x: 9.0, z: 3.1, lines: ["Uống trà đào cho tỉnh táo làm tiếp! 🍑", "Vừa đặt xong kèo nước, nhớ chuyển khoản nhé 💸"] }
+    ];
+
+    walkerProfiles.forEach((wp, idx) => {
+      const g = new THREE.Group();
+      this._addAvatar(g, 0, 0, 0, { name: wp.name, color: wp.color, gender: wp.gender }, false);
+      g.position.set(wp.home[0], 0, wp.home[1]);
+      f1.add(g);
+
+      const spot = chatSpots[(idx * 2) % chatSpots.length];
+      this.walkers.push({
+        name: wp.name,
+        mesh: g,
+        waypoints: [
+          { x: wp.home[0], z: 0.25 },
+          { x: spot.x, z: 0.25 },
+          { x: spot.x, z: spot.z }
+        ],
+        wpIndex: 0,
+        speed: 1.55 + idx * 0.15,
+        pauseUntil: performance.now() + 1500 + idx * 2400,
+        currentSpot: spot,
+        chatSpots,
+        phase: idx * 2.1
+      });
+    });
+  }
+
+  triggerCafeSpeech(senderName, message) {
+    const f1 = this.floorGroups[1];
+    if (!f1) return;
+    const shortMsg = `${senderName}: ${message}`.slice(0, 62);
+    this._spawnBubble(1, 8.2 + (Math.random() - 0.5) * 1.4, 2.2, 3.0 + (Math.random() - 0.5) * 0.8, shortMsg, 5500);
+  }
+
+  _spawnBubble(floorId, x, y, z, text, durationMs) {
+    const el = document.createElement("div");
+    el.className = "speech-bubble";
+    el.textContent = text;
+    this.pillsLayer.appendChild(el);
+    this.speechBubbles.push({
+      el,
+      floorId,
+      pos: new THREE.Vector3(x, y, z),
+      expiresAt: performance.now() + (durationMs || 4200)
+    });
   }
 
   _buildFloor(group, floor) {
@@ -1492,13 +1562,81 @@ class VirtualOffice3D {
         entry.pillEl.style.zIndex = String(Math.round(20 - tempV.z * 5));
       }
     });
+    // Cập nhật bong bóng thoại 3D
+    const nowMs = performance.now();
+    for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
+      const b = this.speechBubbles[i];
+      const fGroup = this.floorGroups[b.floorId];
+      if (nowMs >= b.expiresAt) {
+        if (b.el.parentNode) b.el.parentNode.removeChild(b.el);
+        this.speechBubbles.splice(i, 1);
+        continue;
+      }
+      if (!fGroup || !fGroup.visible) {
+        b.el.style.display = "none";
+        continue;
+      }
+      tempV.copy(b.pos);
+      tempV.y += fGroup.position.y;
+      tempV.project(this.camera);
+      const bx = (tempV.x * 0.5 + 0.5) * w;
+      const by = (-tempV.y * 0.5 + 0.5) * h;
+      b.el.style.display = "block";
+      b.el.style.left = `${bx.toFixed(1)}px`;
+      b.el.style.top = `${by.toFixed(1)}px`;
+    }
+  }
+
+  _updateWalkers(now, dt) {
+    const f1 = this.floorGroups[1];
+    if (!f1 || !f1.visible || !this.walkers.length) return;
+
+    this.walkers.forEach((wk) => {
+      if (now < wk.pauseUntil) {
+        wk.mesh.position.y = 0;
+        return;
+      }
+      const target = wk.waypoints[wk.wpIndex];
+      if (!target) return;
+      const dx = target.x - wk.mesh.position.x;
+      const dz = target.z - wk.mesh.position.z;
+      const dist = Math.hypot(dx, dz);
+
+      if (dist < 0.08) {
+        wk.wpIndex++;
+        if (wk.wpIndex >= wk.waypoints.length) {
+          wk.pauseUntil = now + 5200 + Math.random() * 3500;
+          if (wk.currentSpot && wk.currentSpot.lines && this.speechBubbles.length < 2) {
+            const line = wk.currentSpot.lines[Math.floor(Math.random() * wk.currentSpot.lines.length)];
+            this._spawnBubble(1, wk.mesh.position.x, 1.85, wk.mesh.position.z, `${wk.name}: ${line}`, 4200);
+          }
+          const nextSpot = wk.chatSpots[Math.floor(Math.random() * wk.chatSpots.length)];
+          wk.currentSpot = nextSpot;
+          wk.waypoints = [
+            { x: wk.mesh.position.x, z: 0.25 },
+            { x: nextSpot.x, z: 0.25 },
+            { x: nextSpot.x, z: nextSpot.z }
+          ];
+          wk.wpIndex = 0;
+        }
+      } else {
+        const step = Math.min(dist, wk.speed * dt);
+        wk.mesh.position.x += (dx / dist) * step;
+        wk.mesh.position.z += (dz / dist) * step;
+        wk.mesh.rotation.y = Math.atan2(dx, dz);
+        wk.mesh.position.y = Math.abs(Math.sin(now * 0.012 + wk.phase)) * 0.06;
+      }
+    });
   }
 
   _animate() {
     requestAnimationFrame(() => this._animate());
 
     const now = performance.now();
+    const dt = Math.min(0.05, (now - (this._lastFrameTime || now)) * 0.001);
+    this._lastFrameTime = now;
     const t = now * 0.001;
+    this._updateWalkers(now, dt);
 
     // Camera smooth transition
     if (this.camAnim) {

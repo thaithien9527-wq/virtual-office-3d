@@ -26,6 +26,11 @@
         closeDrawer();
         return;
       }
+      // Nhấp trực tiếp vào Góc Cà phê (Tầng 1) -> mở ngay khu Order nước & Chat vui!
+      if (room.id === "p1_cafe") {
+        openCafeModal("order");
+        return;
+      }
       currentRoomRef = { room, floorId };
       syncFloorButtons(office3d.activeFloor);
       renderDrawer(room, floorId);
@@ -52,6 +57,7 @@
         if (parsed && Array.isArray(parsed.floors) && parsed.floors.length) {
           if (!parsed.projects) parsed.projects = JSON.parse(JSON.stringify(window.OFFICE_DEFAULT_DATA.projects));
           if (!Array.isArray(parsed.history)) parsed.history = [];
+          if (!parsed.cafe) parsed.cafe = { ship: 15000, discount: 0, orders: [], chat: [] };
           // Tự động bổ sung tầng mới và đồng bộ gender cho nhân sự từ mẫu mới nhất
           window.OFFICE_DEFAULT_DATA.floors.forEach((defFloor) => {
             const existingFloor = parsed.floors.find((f) => f.id === defFloor.id);
@@ -606,6 +612,114 @@
       showToast("Đã cập nhật đầu việc thành công!");
     });
 
+    // Modal Góc Cà phê · Order nước, Chia tiền & Chat vui
+    const cafeModal = document.getElementById("cafe-modal");
+    document.getElementById("btn-cafe").addEventListener("click", () => openCafeModal("order"));
+    document.getElementById("btn-close-cafe").addEventListener("click", () => cafeModal.classList.remove("open"));
+    cafeModal.addEventListener("click", (e) => {
+      if (e.target === cafeModal) cafeModal.classList.remove("open");
+    });
+
+    const tabOrder = document.getElementById("tab-cafe-order");
+    const tabChat = document.getElementById("tab-cafe-chat");
+    const paneOrder = document.getElementById("pane-cafe-order");
+    const paneChat = document.getElementById("pane-cafe-chat");
+    tabOrder.addEventListener("click", () => {
+      tabOrder.classList.add("on");
+      tabChat.classList.remove("on");
+      paneOrder.style.display = "flex";
+      paneChat.style.display = "none";
+    });
+    tabChat.addEventListener("click", () => {
+      tabChat.classList.add("on");
+      tabOrder.classList.remove("on");
+      paneChat.style.display = "flex";
+      paneOrder.style.display = "none";
+      renderCafeChat();
+    });
+
+    document.querySelectorAll("#drink-presets .preset-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        document.getElementById("cafe-drink").value = chip.dataset.name;
+        document.getElementById("cafe-price").value = chip.dataset.price;
+        document.getElementById("cafe-note").focus();
+      });
+    });
+
+    document.getElementById("btn-cafe-add").addEventListener("click", () => {
+      const person = document.getElementById("cafe-person").value;
+      const drink = document.getElementById("cafe-drink").value.trim();
+      const price = Number(document.getElementById("cafe-price").value) || 0;
+      const note = document.getElementById("cafe-note").value.trim();
+      if (!drink || price <= 0) {
+        showToast("Nhập tên món và giá tiền trước nhé!");
+        return;
+      }
+      ensureCafeData();
+      officeData.cafe.orders.push({
+        id: "o_" + Date.now(),
+        person,
+        drink,
+        price,
+        note,
+        paid: false
+      });
+      document.getElementById("cafe-drink").value = "";
+      document.getElementById("cafe-note").value = "";
+      saveData(false);
+      renderCafeOrders();
+      office3d.triggerCafeSpeech(person, `Đặt 1 ${drink}${note ? " (" + note + ")" : ""} 🧋`);
+      showToast(`${person} vừa đặt 1 ${drink}!`);
+    });
+
+    document.getElementById("cafe-ship").addEventListener("input", (e) => {
+      ensureCafeData();
+      officeData.cafe.ship = Math.max(0, Number(e.target.value) || 0);
+      saveData(false);
+      renderCafeOrders();
+    });
+    document.getElementById("cafe-discount").addEventListener("input", (e) => {
+      ensureCafeData();
+      officeData.cafe.discount = Math.max(0, Number(e.target.value) || 0);
+      saveData(false);
+      renderCafeOrders();
+    });
+
+    document.getElementById("btn-cafe-clear").addEventListener("click", () => {
+      ensureCafeData();
+      if (!officeData.cafe.orders.length) return;
+      if (!confirm("Xóa danh sách nước hiện tại để mở kèo nước mới?")) return;
+      officeData.cafe.orders = [];
+      saveData(false);
+      renderCafeOrders();
+      showToast("Đã mở kèo nước uống mới!");
+    });
+
+    document.getElementById("btn-cafe-copy").addEventListener("click", copyCafeBillToZalo);
+
+    const sendChat = () => {
+      const sender = document.getElementById("chat-sender").value;
+      const inp = document.getElementById("chat-input");
+      const text = inp.value.trim();
+      if (!text) return;
+      ensureCafeData();
+      officeData.cafe.chat.push({
+        id: "c_" + Date.now(),
+        sender,
+        text,
+        time: new Date().toISOString()
+      });
+      if (officeData.cafe.chat.length > 80) officeData.cafe.chat.shift();
+      inp.value = "";
+      saveData(false);
+      renderCafeChat();
+      office3d.triggerCafeSpeech(sender, text);
+    };
+    document.getElementById("btn-chat-send").addEventListener("click", sendChat);
+    document.getElementById("chat-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendChat();
+    });
+
     // Modal Nhập nhanh từ Zalo (Text + Ảnh chụp màn hình Ctrl+V + Gemini Vision)
     const zaloModal = document.getElementById("zalo-modal");
     const closeZalo = () => zaloModal.classList.remove("open");
@@ -825,6 +939,171 @@
       syncModal.classList.remove("open");
       showToast("Đã khôi phục dữ liệu mặc định");
     });
+  }
+
+  function ensureCafeData() {
+    if (!officeData.cafe) {
+      officeData.cafe = { ship: 15000, discount: 0, orders: [], chat: [] };
+    }
+    if (!Array.isArray(officeData.cafe.orders)) officeData.cafe.orders = [];
+    if (!Array.isArray(officeData.cafe.chat)) officeData.cafe.chat = [];
+  }
+
+  function getAllStaffNames() {
+    const names = [];
+    officeData.floors.forEach((f) => {
+      f.rooms.forEach((r) => {
+        (r.staff || []).forEach((s) => {
+          if (s.name && !names.includes(s.name)) names.push(s.name);
+        });
+      });
+    });
+    return names.length ? names : ["Thiên", "Chị Diệu", "Chị Mai", "Chị Phượng", "Nga", "Lý", "Nhi"];
+  }
+
+  function formatVND(num) {
+    return Math.round(num || 0).toLocaleString("vi-VN") + "đ";
+  }
+
+  function openCafeModal(tab) {
+    ensureCafeData();
+    const staffNames = getAllStaffNames();
+    const opts = staffNames.map((n) => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
+    document.getElementById("cafe-person").innerHTML = opts;
+    document.getElementById("chat-sender").innerHTML = opts;
+    document.getElementById("cafe-ship").value = officeData.cafe.ship || 0;
+    document.getElementById("cafe-discount").value = officeData.cafe.discount || 0;
+
+    renderCafeOrders();
+    renderCafeChat();
+    if (tab === "chat") document.getElementById("tab-cafe-chat").click();
+    else document.getElementById("tab-cafe-order").click();
+
+    document.getElementById("cafe-modal").classList.add("open");
+  }
+
+  function computeSplitAmounts() {
+    ensureCafeData();
+    const orders = officeData.cafe.orders;
+    const subtotal = orders.reduce((s, o) => s + (Number(o.price) || 0), 0);
+    const ship = Number(officeData.cafe.ship) || 0;
+    const discount = Number(officeData.cafe.discount) || 0;
+    const grandTotal = Math.max(0, subtotal + ship - discount);
+    const n = orders.length;
+    const extraPerCup = n > 0 ? (ship - discount) / n : 0;
+
+    return {
+      subtotal,
+      ship,
+      discount,
+      grandTotal,
+      items: orders.map((o) => ({
+        ...o,
+        finalPrice: Math.max(0, Math.round(((Number(o.price) || 0) + extraPerCup) / 500) * 500)
+      }))
+    };
+  }
+
+  function renderCafeOrders() {
+    const calc = computeSplitAmounts();
+    document.getElementById("cafe-total-text").textContent =
+      `Tổng bill: ${formatVND(calc.grandTotal)} (${calc.items.length} ly)`;
+
+    // Cập nhật luôn trạng thái thẻ Cà phê 3D
+    const cafeEntry = office3d.roomEntries["p1_cafe"];
+    if (cafeEntry) {
+      cafeEntry.room.status = calc.items.length ? "active" : "idle";
+      cafeEntry.room.statusText = calc.items.length
+        ? `Đang gom ${calc.items.length} ly · ${formatVND(calc.grandTotal)} ☕`
+        : "Tiếp Tư vấn & Order cà phê T1";
+      office3d.refreshRoomPill("p1_cafe");
+    }
+
+    const tbody = document.getElementById("cafe-order-tbody");
+    if (!calc.items.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:16px">Chưa có ai đặt nước — bấm chọn nhanh món ở trên để mở kèo nhé! 🧋</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = calc.items
+      .map(
+        (o) => `
+      <tr style="${o.paid ? "opacity:.65" : ""}">
+        <td><b>${escapeHTML(o.person)}</b></td>
+        <td>
+          <div>${escapeHTML(o.drink)}</div>
+          ${o.note ? `<div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(o.note)}</div>` : ""}
+        </td>
+        <td>${formatVND(o.price)}</td>
+        <td style="font-weight:700;color:var(--accent)">${formatVND(o.finalPrice)}</td>
+        <td style="text-align:center"><input type="checkbox" class="cafe-paid-cb" data-id="${escapeHTML(o.id)}" ${o.paid ? "checked" : ""} style="accent-color:#10b981;width:15px;height:15px;cursor:pointer" /></td>
+        <td><button class="task-del cafe-del-btn" data-id="${escapeHTML(o.id)}" title="Xóa">&times;</button></td>
+      </tr>
+    `
+      )
+      .join("");
+
+    tbody.querySelectorAll(".cafe-paid-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const item = officeData.cafe.orders.find((x) => x.id === cb.dataset.id);
+        if (item) {
+          item.paid = cb.checked;
+          saveData(false);
+          renderCafeOrders();
+        }
+      });
+    });
+    tbody.querySelectorAll(".cafe-del-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        officeData.cafe.orders = officeData.cafe.orders.filter((x) => x.id !== btn.dataset.id);
+        saveData(false);
+        renderCafeOrders();
+      });
+    });
+  }
+
+  function copyCafeBillToZalo() {
+    const calc = computeSplitAmounts();
+    if (!calc.items.length) {
+      showToast("Chưa có món nào để copy bill!");
+      return;
+    }
+    const lines = [
+      `☕ BILL NƯỚC UỐNG VĂN PHÒNG (${formatDateVN(new Date().toISOString().slice(0, 10))})`,
+      ...calc.items.map(
+        (o, i) =>
+          `${i + 1}. ${o.person}: ${o.drink}${o.note ? " (" + o.note + ")" : ""} → ${formatVND(o.finalPrice)} ${
+            o.paid ? "✅ Đã CK" : "⏳ Chưa CK"
+          }`
+      ),
+      `----------------`,
+      `Ship: ${formatVND(calc.ship)} | Giảm giá: -${formatVND(calc.discount)}`,
+      `👉 TỔNG BILL: ${formatVND(calc.grandTotal)} (${calc.items.length} ly)`
+    ];
+    navigator.clipboard.writeText(lines.join("\n")).then(
+      () => showToast("Đã copy bill chia tiền — Ctrl+V dán thẳng vào Zalo!"),
+      () => showToast("Không copy tự động được, bạn thử lại nhé!")
+    );
+  }
+
+  function renderCafeChat() {
+    ensureCafeData();
+    const box = document.getElementById("cafe-chat-list");
+    if (!officeData.cafe.chat.length) {
+      box.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:12px;margin:auto">Góc Cà phê đang yên ắng — nhắn 1 câu rủ chị em uống nước nào! ☕</div>`;
+      return;
+    }
+    box.innerHTML = officeData.cafe.chat
+      .map(
+        (m) => `
+      <div class="chat-msg">
+        <div class="chat-msg-head"><b>${escapeHTML(m.sender)}</b><span>${escapeHTML(formatDateTimeVN(m.time))}</span></div>
+        <div>${escapeHTML(m.text)}</div>
+      </div>
+    `
+      )
+      .join("");
+    box.scrollTop = box.scrollHeight;
   }
 
   function openZaloModal() {
