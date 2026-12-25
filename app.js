@@ -1014,9 +1014,9 @@
       // Ngắt chia sẻ màn hình ngay lập tức sau khi đã chụp xong 1 khung hình
       stream.getTracks().forEach((t) => t.stop());
 
-      const dataUrl = c.toDataURL("image/png");
+      const dataUrl = c.toDataURL("image/jpeg", 0.88);
       const [, b64] = dataUrl.split(",");
-      zaloPastedImageBase64 = { mimeType: "image/png", data: b64 };
+      zaloPastedImageBase64 = { mimeType: "image/jpeg", data: b64 };
       document.getElementById("z-img-el").src = dataUrl;
       document.getElementById("z-img-wrap").classList.add("show");
       document.getElementById("z-img-status").textContent = "📸 Đã chụp cửa sổ Zalo!";
@@ -1035,7 +1035,7 @@
 
   async function readZaloImageWithGemini() {
     if (!zaloPastedImageBase64) return;
-    const apiKey = localStorage.getItem("glabim_gemini_key") || "";
+    const apiKey = (localStorage.getItem("glabim_gemini_key") || "").trim();
     if (!apiKey) {
       showToast("Chưa có Gemini API Key! Vào nút ⚡ Dữ liệu để dán key miễn phí.");
       return;
@@ -1044,33 +1044,60 @@
     statusEl.textContent = "🤖 AI đang đọc ảnh chụp Zalo...";
     try {
       const promptText =
-        "Hãy đọc ảnh chụp tin nhắn Zalo này (gồm tên file đính kèm nếu có và nội dung giao việc/người được tag @) rồi trả về đúng 1 JSON hợp lệ không markdown dạng: " +
-        '{"title":"tóm tắt việc cần làm ngắn gọn tiếng Việt","person":"tên người được giao việc nếu có","project":"70TS hoặc CCTM hoặc CHUNG","due":"YYYY-MM-DD nếu thấy ngày hoặc rỗng","urgent":true/false,"rawText":"toàn bộ chữ đọc được"}';
+        "Hãy đọc tin nhắn mới nhất ở cuối ảnh chụp cửa sổ Zalo này (gồm tên file đính kèm nếu có và nội dung giao việc/người được tag @) rồi trả về đúng 1 JSON hợp lệ không markdown dạng: " +
+        '{"title":"tóm tắt việc cần làm ngắn gọn tiếng Việt","person":"tên người được giao việc nếu có","project":"70TS hoặc CCTM hoặc CHUNG","due":"YYYY-MM-DD nếu thấy ngày hoặc rỗng","urgent":true/false,"rawText":"toàn bộ chữ đọc được ở tin nhắn mới nhất"}';
 
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: promptText },
-                  { inline_data: { mime_type: zaloPastedImageBase64.mimeType, data: zaloPastedImageBase64.data } }
-                ]
-              }
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
+              { text: promptText },
+              { inlineData: { mimeType: zaloPastedImageBase64.mimeType, data: zaloPastedImageBase64.data } }
             ]
-          })
+          }
+        ]
+      };
+
+      const isVertexExpress = apiKey.startsWith("AQ.");
+      const endpoints = isVertexExpress
+        ? [
+            `https://aiplatform.googleapis.com/v1/publishers/google/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`
+          ]
+        : [
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`
+          ];
+
+      let data = null;
+      let lastErr = "";
+      for (const ep of endpoints) {
+        try {
+          const resp = await fetch(ep, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+          const json = await resp.json();
+          if (resp.ok && json && json.candidates && json.candidates[0]) {
+            data = json;
+            break;
+          }
+          lastErr = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
+        } catch (e) {
+          lastErr = e.message || "Network/CORS error";
         }
-      );
-      const data = await resp.json();
+      }
+
+      if (!data) throw new Error(lastErr || "API không phản hồi");
+
       const outText =
-        data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts[0]
+        data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
           ? data.candidates[0].content.parts[0].text
           : "";
       const jsonMatch = outText.match(/\{[\s\S]*\}/);
-      if (!jsonMatch) throw new Error("Không đọc được JSON từ AI");
+      if (!jsonMatch) throw new Error("AI không trả về đúng định dạng");
       const parsed = JSON.parse(jsonMatch[0]);
 
       const combined = `${parsed.person || ""} ${parsed.title || ""} ${parsed.rawText || ""}`;
@@ -1082,8 +1109,9 @@
       statusEl.textContent = "✅ AI đã đọc xong & tự chọn phòng!";
       showToast("AI đã đọc xong ảnh chụp Zalo!");
     } catch (err) {
-      statusEl.textContent = "⚠️ Không đọc được ảnh (kiểm tra lại Gemini API Key)";
-      showToast("Lỗi đọc ảnh AI — bạn kiểm tra lại Gemini API Key trong ⚡ Dữ liệu");
+      const msg = (err && err.message) ? err.message.slice(0, 95) : "Kiểm tra lại API Key";
+      statusEl.textContent = `⚠️ Lỗi AI: ${msg}`;
+      showToast("Lỗi đọc ảnh AI: " + msg);
     }
   }
 
