@@ -28,23 +28,26 @@
 
       <div id="proj-filter" class="proj-filter"></div>
 
-      <div class="kpi-strip">
-        <div class="kpi-item"><span class="kpi-dot" style="background:#f59e0b"></span>Đang mở: <b id="kpi-open">0</b></div>
+      <div class="kpi-strip" title="Tổng số đầu việc đang mở / hoàn thành / gấp & quá hạn">
+        <div class="kpi-item"><span class="kpi-dot" style="background:#f59e0b"></span>Mở: <b id="kpi-open">0</b></div>
         <div class="kpi-item"><span class="kpi-dot" style="background:#10b981"></span>Xong: <b id="kpi-done">0</b></div>
-        <div class="kpi-item"><span class="kpi-dot" style="background:#ef4444"></span>Gấp/Quá hạn: <b id="kpi-alert">0</b></div>
+        <div class="kpi-item"><span class="kpi-dot" style="background:#ef4444"></span>Gấp: <b id="kpi-alert">0</b></div>
       </div>
     </div>
 
     <div class="top-right">
       <div class="search-box">
         <span>🔍</span>
-        <input id="search-input" type="text" placeholder="Tìm phòng, nhân sự, RFI..." />
+        <input id="search-input" type="text" placeholder="Tìm nhanh..." />
       </div>
-      <button id="btn-zalo" class="icon-btn" title="Nhập nhanh đầu việc từ tin nhắn hoặc ảnh chụp Zalo">✨ Từ Zalo</button>
-      <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Excel báo cáo">📊 Tổng hợp</button>
-      <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
-      <button id="btn-sync" class="icon-btn" title="Cấu hình tên dự án, Xuất/Nhập JSON & Kết nối API">⚡ Dữ liệu</button>
-      <button id="btn-theme" class="icon-btn" title="Đổi giao diện Sáng / Tối">🌙 Tối</button>
+      <div class="tool-group">
+        <button id="btn-zalo" class="icon-btn" title="Nhập nhanh đầu việc từ tin nhắn hoặc chụp cửa sổ Zalo">✨ Zalo</button>
+        <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Báo cáo Excel">📊 Báo cáo</button>
+        <span class="tool-sep"></span>
+        <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
+        <button id="btn-sync" class="icon-btn sq" title="Cấu hình Công ty, API Key & Xuất/Nhập dữ liệu">⚙️</button>
+        <button id="btn-theme" class="icon-btn sq" title="Đổi giao diện Sáng / Tối">🌙</button>
+      </div>
     </div>
   </header>
 

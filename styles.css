@@ -189,91 +189,24 @@ body.pills-hidden #pills-layer {
 /* Top Bar */
 #topbar {
   position: fixed;
-  top: 14px;
-  left: 16px;
-  right: 16px;
+  top: 12px;
+  left: 14px;
+  right: 14px;
   z-index: 30;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   pointer-events: none;
 }
 .top-left, .top-right {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   pointer-events: auto;
+  min-width: 0;
 }
 .brand-card {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
-  border-radius: 14px;
-  padding: 8px 14px;
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.brand-logo {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  background: linear-gradient(135deg, #1e293b 0%, #2563eb 100%);
-  color: #fff;
-  font-weight: 800;
-  font-size: 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  letter-spacing: -0.3px;
-}
-.brand-info h1 {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.2;
-  white-space: nowrap;
-}
-.brand-info p {
-  margin: 1px 0 0;
-  font-size: 10.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.kpi-strip {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
-  border-radius: 14px;
-  padding: 6px 12px;
-  box-shadow: var(--shadow-sm);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  white-space: nowrap;
-}
-.kpi-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.kpi-item b {
-  font-size: 13px;
-  color: var(--text);
-}
-.kpi-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-}
-
-.search-box {
   background: var(--surface);
   border: 1px solid var(--border);
   backdrop-filter: blur(10px);
@@ -282,17 +215,127 @@ body.pills-hidden #pills-layer {
   box-shadow: var(--shadow-sm);
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.brand-logo {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #1e293b 0%, #2563eb 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  letter-spacing: -0.3px;
+}
+.brand-info h1 {
+  margin: 0;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.brand-info p {
+  margin: 1px 0 0;
+  font-size: 10px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.kpi-strip {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  border-radius: 11px;
+  padding: 6px 10px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  white-space: nowrap;
+}
+.kpi-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+.kpi-item b {
+  font-size: 12px;
+  color: var(--text);
+}
+.kpi-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+.search-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  border-radius: 11px;
+  padding: 5px 9px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 .search-box input {
   border: none;
   outline: none;
   background: transparent;
   color: var(--text);
-  font-size: 12px;
-  width: 128px;
+  font-size: 11.5px;
+  width: 96px;
+  transition: width 0.2s ease;
+}
+.search-box input:focus {
+  width: 150px;
 }
 .search-box input::placeholder { color: var(--text-muted); }
+
+.tool-group {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  backdrop-filter: blur(10px);
+  border-radius: 11px;
+  padding: 3px;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.tool-group .icon-btn {
+  height: 28px;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 8px;
+  font-size: 11.5px;
+}
+.tool-group .icon-btn:hover {
+  background: var(--surface-soft);
+  transform: none;
+}
+.tool-group .icon-btn.sq {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  font-size: 13px;
+}
+.tool-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+  margin: 0 2px;
+}
 
 .icon-btn {
   height: 36px;
