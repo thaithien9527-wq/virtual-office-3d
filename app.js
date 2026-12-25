@@ -697,6 +697,37 @@
 
     document.getElementById("btn-cafe-copy").addEventListener("click", copyCafeBillToZalo);
 
+    // Dán ảnh Menu quán bằng Ctrl+V hoặc chọn file ảnh
+    cafeModal.addEventListener("paste", (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const f = items[i].getAsFile();
+          if (f) handleCafeMenuImageFile(f);
+          break;
+        }
+      }
+    });
+    const menuFileInp = document.getElementById("cafe-menu-file");
+    document.getElementById("btn-cafe-menu-upload").addEventListener("click", () => menuFileInp.click());
+    menuFileInp.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) handleCafeMenuImageFile(e.target.files[0]);
+      menuFileInp.value = "";
+    });
+    document.getElementById("cafe-menu-thumb").addEventListener("click", () => {
+      ensureCafeData();
+      if (!officeData.cafe.menuImage) return;
+      const w = window.open("");
+      if (w) w.document.write(`<title>Menu Quán</title><body style="margin:0;background:#111;display:flex;justify-content:center;align-items:center;min-height:100vh"><img src="${officeData.cafe.menuImage}" style="max-width:100%;max-height:100vh"/></body>`);
+    });
+    document.getElementById("btn-cafe-menu-del").addEventListener("click", () => {
+      ensureCafeData();
+      officeData.cafe.menuImage = "";
+      saveData(false);
+      renderCafeMenuUI();
+    });
+    document.getElementById("btn-cafe-menu-ai").addEventListener("click", scanCafeMenuWithAI);
+
     const sendChat = () => {
       const sender = document.getElementById("chat-sender").value;
       const inp = document.getElementById("chat-input");
@@ -974,6 +1005,7 @@
     document.getElementById("cafe-ship").value = officeData.cafe.ship || 0;
     document.getElementById("cafe-discount").value = officeData.cafe.discount || 0;
 
+    renderCafeMenuUI();
     renderCafeOrders();
     renderCafeChat();
     if (tab === "chat") document.getElementById("tab-cafe-chat").click();
@@ -988,8 +1020,8 @@
     const subtotal = orders.reduce((s, o) => s + (Number(o.price) || 0), 0);
     const ship = Number(officeData.cafe.ship) || 0;
     const discount = Number(officeData.cafe.discount) || 0;
-    const grandTotal = Math.max(0, subtotal + ship - discount);
     const n = orders.length;
+    const grandTotal = n > 0 ? Math.max(0, subtotal + ship - discount) : 0;
     const extraPerCup = n > 0 ? (ship - discount) / n : 0;
 
     return {
@@ -1002,6 +1034,132 @@
         finalPrice: Math.max(0, Math.round(((Number(o.price) || 0) + extraPerCup) / 500) * 500)
       }))
     };
+  }
+
+  function handleCafeMenuImageFile(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      // Nén nhẹ ảnh Menu để lưu localStorage không bị nặng
+      const img = new Image();
+      img.onload = () => {
+        const maxW = 1000;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        ensureCafeData();
+        officeData.cafe.menuImage = c.toDataURL("image/jpeg", 0.78);
+        saveData(false);
+        renderCafeMenuUI();
+        showToast("Đã gắn ảnh Menu quán! Bấm vào ảnh để phóng to hoặc bấm AI đọc Menu.");
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function renderCafeMenuUI() {
+    ensureCafeData();
+    const thumb = document.getElementById("cafe-menu-thumb");
+    const label = document.getElementById("cafe-menu-label");
+    const aiBtn = document.getElementById("btn-cafe-menu-ai");
+    const delBtn = document.getElementById("btn-cafe-menu-del");
+    const hasImg = !!officeData.cafe.menuImage;
+
+    thumb.style.display = hasImg ? "block" : "none";
+    if (hasImg) thumb.src = officeData.cafe.menuImage;
+    aiBtn.style.display = hasImg ? "inline-flex" : "none";
+    delBtn.style.display = hasImg ? "inline-flex" : "none";
+    label.textContent = hasImg
+      ? "✅ Đã gắn ảnh Menu quán (bấm vào ảnh để xem phóng to)"
+      : "📷 Ảnh Menu quán hôm nay (Ctrl + V để dán ảnh menu)";
+
+    // Render các món từ AI đọc menu (nếu có)
+    if (Array.isArray(officeData.cafe.customPresets) && officeData.cafe.customPresets.length) {
+      const wrap = document.getElementById("drink-presets");
+      wrap.innerHTML = officeData.cafe.customPresets
+        .map(
+          (p) =>
+            `<button class="preset-chip" data-name="${escapeHTML(p.name)}" data-price="${Number(p.price) || 0}">🧋 ${escapeHTML(
+              p.name
+            )} · ${Math.round((Number(p.price) || 0) / 1000)}k</button>`
+        )
+        .join("");
+      wrap.querySelectorAll(".preset-chip").forEach((chip) => {
+        chip.addEventListener("click", () => {
+          document.getElementById("cafe-drink").value = chip.dataset.name;
+          document.getElementById("cafe-price").value = chip.dataset.price;
+          document.getElementById("cafe-note").focus();
+        });
+      });
+    }
+  }
+
+  async function scanCafeMenuWithAI() {
+    ensureCafeData();
+    if (!officeData.cafe.menuImage) return;
+    const apiKey = (localStorage.getItem("glabim_gemini_key") || "").trim();
+    if (!apiKey) {
+      showToast("Chưa có Gemini API Key trong ⚙️ Cấu hình!");
+      return;
+    }
+    const label = document.getElementById("cafe-menu-label");
+    label.textContent = "🤖 AI đang đọc danh sách món & giá từ ảnh Menu...";
+    try {
+      const [, b64] = officeData.cafe.menuImage.split(",");
+      let modelName = "gemini-flash-latest";
+      try {
+        const lr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (lr.ok) {
+          const lj = await lr.json();
+          const fl = (lj.models || [])
+            .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+            .map((m) => (m.name || "").replace(/^models\//, ""))
+            .filter((n) => n.includes("flash") && !n.includes("tts") && !n.includes("audio"))
+            .sort()
+            .reverse();
+          if (fl.length) modelName = fl[0];
+        }
+      } catch (_) {}
+
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                role: "user",
+                parts: [
+                  {
+                    text: 'Hãy đọc tối đa 12 món nước tiêu biểu và giá tiền (VNĐ, số nguyên) từ ảnh Menu quán này. Trả về đúng 1 mảng JSON không markdown dạng: [{"name":"Tên món","price":35000}]'
+                  },
+                  { inlineData: { mimeType: "image/jpeg", data: b64 } }
+                ]
+              }
+            ]
+          })
+        }
+      );
+      const data = await resp.json();
+      const txt =
+        data && data.candidates && data.candidates[0] && data.candidates[0].content.parts[0]
+          ? data.candidates[0].content.parts[0].text
+          : "";
+      const match = txt.match(/\[[\s\S]*\]/);
+      if (!match) throw new Error("Không trích xuất được món từ ảnh");
+      const items = JSON.parse(match[0]).filter((x) => x && x.name && Number(x.price) > 0);
+      if (!items.length) throw new Error("Không tìm thấy giá món");
+      officeData.cafe.customPresets = items.slice(0, 12);
+      saveData(false);
+      renderCafeMenuUI();
+      showToast(`✅ AI đã đọc xong ${items.length} món từ ảnh Menu!`);
+    } catch (err) {
+      label.textContent = "⚠️ Không đọc được ảnh Menu — bạn vẫn bấm ảnh để xem & gõ món được nhé";
+      showToast("Lỗi AI đọc Menu: " + (err.message || ""));
+    }
   }
 
   function renderCafeOrders() {

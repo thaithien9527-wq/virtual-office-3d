@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_12" />
+  <link rel="stylesheet" href="styles.css?v=20261225_13" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -188,9 +188,26 @@
       </div>
 
       <!-- Pane 1: Order & Split Bill -->
-      <div id="pane-cafe-order" style="display:flex;flex-direction:column;gap:10px;flex:1;min-height:0">
+      <div id="pane-cafe-order" style="display:flex;flex-direction:column;gap:9px;flex:1;min-height:0">
+        <!-- Dán ảnh Menu quán -->
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border-radius:11px;background:var(--surface-soft);border:1px dashed var(--border)">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;flex:1">
+            <img id="cafe-menu-thumb" alt="Menu quán" style="display:none;height:44px;width:62px;object-fit:cover;border-radius:6px;border:1px solid var(--border);cursor:pointer" title="Bấm để xem phóng to ảnh Menu" />
+            <div style="min-width:0">
+              <div id="cafe-menu-label" style="font-size:11.5px;font-weight:700">📷 Ảnh Menu quán hôm nay (Ctrl + V để dán ảnh menu)</div>
+              <div style="font-size:10.5px;color:var(--text-muted)">Dán ảnh Menu từ Zalo/ShopeeFood để mọi người xem món hoặc cho AI tự đọc giá</div>
+            </div>
+          </div>
+          <div style="display:flex;gap:5px;flex:none">
+            <button id="btn-cafe-menu-upload" class="icon-btn" style="height:28px;font-size:11px">📁 Chọn ảnh</button>
+            <input id="cafe-menu-file" type="file" accept="image/*" style="display:none" />
+            <button id="btn-cafe-menu-ai" class="btn-primary" style="display:none;padding:4px 9px;font-size:11px">🤖 AI đọc Menu</button>
+            <button id="btn-cafe-menu-del" class="close-btn" style="display:none;width:26px;height:26px" title="Xóa ảnh menu">&times;</button>
+          </div>
+        </div>
+
         <div>
-          <div class="section-label">Chọn nhanh món phổ biến</div>
+          <div class="section-label">Chọn nhanh món (bấm để điền sẵn, rồi bấm + Đặt)</div>
           <div id="drink-presets" class="drink-presets">
             <button class="preset-chip" data-name="Cà phê sữa đá" data-price="29000">☕ CF sữa đá · 29k</button>
             <button class="preset-chip" data-name="Bạc xỉu" data-price="32000">🥛 Bạc xỉu · 32k</button>
@@ -564,8 +581,8 @@
   <!-- Local Three.js (Offline-ready) -->
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_12"></script>
-  <script src="office3d.js?v=20261225_12"></script>
-  <script src="app.js?v=20261225_12"></script>
+  <script src="data.js?v=20261225_13"></script>
+  <script src="office3d.js?v=20261225_13"></script>
+  <script src="app.js?v=20261225_13"></script>
 </body>
 </html>
