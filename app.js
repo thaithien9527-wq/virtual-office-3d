@@ -694,6 +694,10 @@
       };
       room.tasks.unshift(newTask);
       recordHistory("add", currentRoomRef.floorId, room, newTask);
+      // Nếu giao việc cho 1 phòng ở Tầng 1, cho người giao đứng dậy đi sang trao đổi nhanh rồi quay về bàn
+      if (currentRoomRef.floorId === 1 && curProf && curProf.roomId !== room.id) {
+        office3d.sendPersonToSpot(curProf.displayName.replace(" (Admin)", ""), room.id, `Gửi việc: ${title.slice(0, 36)}`);
+      }
 
       titleInput.value = "";
       document.getElementById("new-task-drive").value = "";

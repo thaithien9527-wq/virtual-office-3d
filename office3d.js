@@ -303,30 +303,45 @@ class VirtualOffice3D {
     const f1 = this.floorGroups[1];
     if (!f1) return;
     this.walkers = [];
+    this.walkerByName = {};
     this.speechBubbles = [];
+    this.nextAmbientWalkAt = performance.now() + 35000; // Giãn cách tự nhiên 45-60 giây mới có 1 lượt đi dạo
 
     const walkerProfiles = [
       { name: "Nhi", color: "#9333EA", gender: "female", doorX: -8.25, doorZ: 1.05 },
+      { name: "Chị Mai", color: "#B45309", gender: "female", doorX: -2.75, doorZ: 1.05 },
+      { name: "Thiên", color: "#2563EB", gender: "male", doorX: 2.75, doorZ: 1.05 },
       { name: "Nga", color: "#059669", gender: "female", doorX: -2.75, doorZ: -0.55 },
-      { name: "Chị Mai", color: "#B45309", gender: "female", doorX: -2.75, doorZ: 1.05 }
+      { name: "Lý", color: "#0891B2", gender: "female", doorX: -2.75, doorZ: -0.55 },
+      { name: "Chị Diệu", color: "#047857", gender: "female", doorX: 2.75, doorZ: -0.55 },
+      { name: "Chị Phượng", color: "#0D9488", gender: "female", doorX: 8.25, doorZ: -0.55 }
     ];
 
-    const chatSpots = [
-      { name: "Góc Cà phê", x: 7.4, z: 2.8, lines: ["Chiều nay trà sữa không chị em ơi? 🧋", "Em 1 cà phê sữa ít đá nhé! ☕", "Ai mở kèo nước uống hôm nay nào? 🍑"] },
-      { name: "Phòng Chị Diệu", x: 2.6, z: 0.15, lines: ["Chị Diệu ơi ký giúp em tờ trình nhé~", "Hồ sơ pháp lý 70TS xong chưa chị? 📄"] },
-      { name: "Phòng Chị Phượng", x: 7.6, z: 0.15, lines: ["Chị Phượng ơi em gửi chứng từ nè!", "Trưa nay chị em ăn bún đậu không? 🥢"] },
-      { name: "Phòng Thiên", x: 2.6, z: 0.45, lines: ["Thiên ơi bản vẽ 70TS mới nhất đâu nhỉ?", "Chiều có uống cà phê chung không Thiên? ☕"] },
-      { name: "Góc Cà phê 2", x: 9.0, z: 3.1, lines: ["Uống trà đào cho tỉnh táo làm tiếp! 🍑", "Vừa đặt xong kèo nước, nhớ chuyển khoản nhé 💸"] }
+    this.roomDoorSpots = {
+      p1_cafe: { x: 8.1, z: 2.9 },
+      p1_phapche: { x: 2.75, z: 0.1 },
+      p1_ketoan: { x: 8.25, z: 0.1 },
+      p1_thuquy: { x: -2.75, z: 0.1 },
+      p1_hr: { x: -8.25, z: 0.45 },
+      p1_qs: { x: -2.75, z: 0.45 },
+      p1_qltk: { x: 2.75, z: 0.45 },
+      p1_hop: { x: -8.25, z: 0.1 }
+    };
+
+    const ambientSpots = [
+      { x: 7.8, z: 2.8, lines: ["Ra lấy cốc nước cho tỉnh táo ☕", "Nghỉ giải lao 2 phút nào~"] },
+      { x: 2.75, z: 0.1, lines: ["Chị Diệu ơi xem giúp em bộ hồ sơ nhé 📄"] },
+      { x: 8.25, z: 0.1, lines: ["Chị Phượng ơi em gửi chứng từ nhé!"] }
     ];
 
     walkerProfiles.forEach((wp, idx) => {
       const g = new THREE.Group();
       this._addAvatar(g, 0, 0, 0, { name: wp.name, color: wp.color, gender: wp.gender }, false);
       g.position.set(wp.doorX, 0, wp.doorZ);
-      g.visible = false; // Ban đầu đang ngồi làm việc trong phòng -> ẩn nhân vật đứng
+      g.visible = false;
       f1.add(g);
 
-      this.walkers.push({
+      const wk = {
         name: wp.name,
         mesh: g,
         doorX: wp.doorX,
@@ -334,20 +349,48 @@ class VirtualOffice3D {
         state: "seated", // seated -> going -> chatting -> returning -> seated
         waypoints: [],
         wpIndex: 0,
-        speed: 1.55 + idx * 0.12,
-        nextActionAt: performance.now() + 2500 + idx * 4500,
-        currentSpot: null,
-        chatSpots,
-        phase: idx * 2.1
-      });
+        speed: 1.75,
+        nextActionAt: 0,
+        pendingBubble: "",
+        ambientSpots,
+        phase: idx * 1.7
+      };
+      this.walkers.push(wk);
+      this.walkerByName[wp.name.toLowerCase()] = wk;
     });
   }
 
+  sendPersonToSpot(personName, targetRoomId, bubbleText) {
+    // Cho đúng nhân vật đứng dậy rời bàn, đi tới đúng phòng/góc Cà phê nói chuyện rồi tự quay về ngồi làm việc
+    const low = String(personName || "").toLowerCase();
+    let wk = null;
+    for (const k of Object.keys(this.walkerByName || {})) {
+      if (low.includes(k) || k.includes(low)) {
+        wk = this.walkerByName[k];
+        break;
+      }
+    }
+    const spot = (this.roomDoorSpots && this.roomDoorSpots[targetRoomId]) || { x: 8.1, z: 2.9 };
+    if (!wk || wk.state !== "seated") {
+      if (bubbleText) this._spawnBubble(1, spot.x, 2.1, spot.z, `${personName}: ${bubbleText}`.slice(0, 62), 5000);
+      return;
+    }
+    const seatedMesh = this.seatedAvatars[wk.name];
+    if (seatedMesh) seatedMesh.visible = false;
+    wk.mesh.position.set(wk.doorX, 0, wk.doorZ);
+    wk.waypoints = [
+      { x: wk.doorX, z: 0.25 },
+      { x: spot.x, z: 0.25 },
+      { x: spot.x, z: spot.z }
+    ];
+    wk.wpIndex = 0;
+    wk.pendingBubble = bubbleText ? `${wk.name}: ${bubbleText}`.slice(0, 64) : "";
+    wk.mesh.visible = true;
+    wk.state = "going";
+  }
+
   triggerCafeSpeech(senderName, message) {
-    const f1 = this.floorGroups[1];
-    if (!f1) return;
-    const shortMsg = `${senderName}: ${message}`.slice(0, 62);
-    this._spawnBubble(1, 8.2 + (Math.random() - 0.5) * 1.4, 2.2, 3.0 + (Math.random() - 0.5) * 0.8, shortMsg, 5500);
+    this.sendPersonToSpot(senderName, "p1_cafe", message);
   }
 
   _spawnBubble(floorId, x, y, z, text, durationMs) {
@@ -1613,32 +1656,40 @@ class VirtualOffice3D {
       return false;
     };
 
+    // Quy tắc tự đi dạo tiết chế: tối đa 1 người đi tại 1 thời điểm, giãn cách 45-60 giây mới có 1 lượt
+    const anyWalking = this.walkers.some((w) => w.state !== "seated");
+    if (!anyWalking && now >= (this.nextAmbientWalkAt || 0)) {
+      const seatedList = this.walkers.filter((w) => w.state === "seated");
+      if (seatedList.length) {
+        const pick = seatedList[Math.floor(Math.random() * seatedList.length)];
+        const spot = pick.ambientSpots[Math.floor(Math.random() * pick.ambientSpots.length)];
+        const seatedMesh = this.seatedAvatars[pick.name];
+        if (seatedMesh) seatedMesh.visible = false;
+        pick.mesh.position.set(pick.doorX, 0, pick.doorZ);
+        pick.waypoints = [
+          { x: pick.doorX, z: 0.25 },
+          { x: spot.x, z: 0.25 },
+          { x: spot.x, z: spot.z }
+        ];
+        pick.wpIndex = 0;
+        pick.pendingBubble = `${pick.name}: ${spot.lines[Math.floor(Math.random() * spot.lines.length)]}`;
+        pick.mesh.visible = true;
+        pick.state = "going";
+        this.nextAmbientWalkAt = now + 48000 + Math.random() * 20000;
+      }
+    }
+
     this.walkers.forEach((wk) => {
       const seatedMesh = this.seatedAvatars[wk.name];
 
-      if (wk.state === "seated") {
-        if (now >= wk.nextActionAt) {
-          const spot = wk.chatSpots[Math.floor(Math.random() * wk.chatSpots.length)];
-          wk.currentSpot = spot;
-          wk.mesh.position.set(wk.doorX, 0, wk.doorZ);
-          wk.waypoints = [
-            { x: wk.doorX, z: 0.25 },
-            { x: spot.x, z: 0.25 },
-            { x: spot.x, z: spot.z }
-          ];
-          wk.wpIndex = 0;
-          if (seatedMesh) seatedMesh.visible = false;
-          wk.mesh.visible = true;
-          wk.state = "going";
-        }
-      } else if (wk.state === "going") {
+      if (wk.state === "going") {
         if (moveAlong(wk)) {
           wk.mesh.position.y = 0;
           wk.state = "chatting";
-          wk.nextActionAt = now + 4800 + Math.random() * 2800;
-          if (wk.currentSpot && wk.currentSpot.lines && this.speechBubbles.length < 2) {
-            const line = wk.currentSpot.lines[Math.floor(Math.random() * wk.currentSpot.lines.length)];
-            this._spawnBubble(1, wk.mesh.position.x, 1.85, wk.mesh.position.z, `${wk.name}: ${line}`, 4200);
+          wk.nextActionAt = now + 4500;
+          if (wk.pendingBubble) {
+            this._spawnBubble(1, wk.mesh.position.x, 1.85, wk.mesh.position.z, wk.pendingBubble, 4400);
+            wk.pendingBubble = "";
           }
         }
       } else if (wk.state === "chatting") {
@@ -1657,7 +1708,6 @@ class VirtualOffice3D {
           wk.mesh.visible = false;
           if (seatedMesh) seatedMesh.visible = true;
           wk.state = "seated";
-          wk.nextActionAt = now + 6500 + Math.random() * 6000;
         }
       }
     });
