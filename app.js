@@ -5,6 +5,7 @@
 
   let officeData = loadData();
   let currentRoomRef = null; // { room, floorId }
+  let editingTaskCtx = null; // { room, floorId, taskId }
   let activeProjectFilter = "ALL"; // ALL | DA1 | DA2 | CHUNG
   let isDark = localStorage.getItem("glabim_vo_theme") === "dark";
   let pillsMode = localStorage.getItem("glabim_vo_pills_mode") || "compact"; // compact | full | hidden
@@ -341,6 +342,7 @@
             ${t.priority === "high" && !t.done ? `<span class="prio-high">● Gấp</span>` : ""}
             ${driveLink}
           </div>
+          ${t.note ? `<div class="task-note">📝 ${escapeHTML(t.note)}</div>` : ""}
         </div>
         <div class="task-actions">
           <button class="task-edit" title="Sửa đầu việc / Dán link Google Drive">✏️</button>
@@ -367,18 +369,7 @@
       itemEl.querySelector(".task-edit").addEventListener("click", () => {
         const task = room.tasks.find((x) => x.id === tid);
         if (!task) return;
-        const newTitle = prompt("Sửa nội dung đầu việc:", task.title || "");
-        if (newTitle === null) return;
-        if (newTitle.trim()) task.title = newTitle.trim();
-        const newDrive = prompt("Dán Link thư mục Google Drive hồ sơ (để trống nếu chưa có):", task.driveUrl || "");
-        if (newDrive !== null) task.driveUrl = newDrive.trim();
-        const newDue = prompt("Hạn chót (YYYY-MM-DD):", task.due || "");
-        if (newDue !== null && newDue.trim()) task.due = newDue.trim();
-        autoUpdateRoomStatusText(room);
-        office3d.refreshRoomPill(room.id);
-        renderDrawer(room, currentRoomRef.floorId);
-        saveData(true);
-        showToast("Đã cập nhật đầu việc & link hồ sơ!");
+        openEditModal(room, currentRoomRef.floorId, task);
       });
 
       itemEl.querySelector(".task-del").addEventListener("click", () => {
@@ -507,6 +498,68 @@
       localStorage.setItem("glabim_vo_pills_mode", pillsMode);
       applyPillsMode(pillsMode);
     });
+
+    // Modal Sửa đầu việc đẹp
+    const editModal = document.getElementById("edit-modal");
+    const closeEdit = () => {
+      editModal.classList.remove("open");
+      editingTaskCtx = null;
+    };
+    document.getElementById("btn-close-edit").addEventListener("click", closeEdit);
+    document.getElementById("btn-cancel-edit").addEventListener("click", closeEdit);
+    editModal.addEventListener("click", (e) => {
+      if (e.target === editModal) closeEdit();
+    });
+    document.getElementById("btn-save-edit").addEventListener("click", () => {
+      if (!editingTaskCtx) return;
+      const { room, floorId, taskId } = editingTaskCtx;
+      const task = (room.tasks || []).find((x) => x.id === taskId);
+      if (!task) return closeEdit();
+      const tTitle = document.getElementById("e-title").value.trim();
+      if (tTitle) task.title = tTitle;
+      task.project = document.getElementById("e-project").value;
+      task.stage = document.getElementById("e-stage").value;
+      task.category = document.getElementById("e-cat").value;
+      task.party = document.getElementById("e-party").value;
+      task.assignee = document.getElementById("e-assignee").value.trim() || room.lead || "QLTK";
+      task.due = document.getElementById("e-due").value || "";
+      task.priority = document.getElementById("e-prio").value;
+      task.done = document.getElementById("e-done").value === "1";
+      task.driveUrl = document.getElementById("e-drive").value.trim();
+      task.note = document.getElementById("e-note").value.trim();
+
+      autoUpdateRoomStatusText(room);
+      office3d.refreshRoomPill(room.id);
+      if (currentRoomRef && currentRoomRef.room.id === room.id) {
+        renderDrawer(room, floorId);
+      }
+      saveData(true);
+      closeEdit();
+      showToast("Đã cập nhật đầu việc thành công!");
+    });
+
+    // Modal Bảng Tổng hợp & Xuất Excel
+    const summaryModal = document.getElementById("summary-modal");
+    document.getElementById("btn-summary").addEventListener("click", () => {
+      const projSel = document.getElementById("sum-proj");
+      projSel.innerHTML =
+        `<option value="ALL">Tất cả dự án</option>` +
+        (officeData.projects || [])
+          .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+          .join("");
+      projSel.value = activeProjectFilter;
+      renderSummaryTable();
+      summaryModal.classList.add("open");
+    });
+    document.getElementById("btn-close-summary").addEventListener("click", () => {
+      summaryModal.classList.remove("open");
+    });
+    summaryModal.addEventListener("click", (e) => {
+      if (e.target === summaryModal) summaryModal.classList.remove("open");
+    });
+    document.getElementById("sum-proj").addEventListener("change", renderSummaryTable);
+    document.getElementById("sum-status").addEventListener("change", renderSummaryTable);
+    document.getElementById("btn-export-excel").addEventListener("click", exportSummaryCSV);
     });
     themeBtn.textContent = isDark ? "☀️ Sáng" : "🌙 Tối";
 
@@ -518,6 +571,68 @@
       localStorage.setItem("glabim_vo_pills_mode", pillsMode);
       applyPillsMode(pillsMode);
     });
+
+    // Modal Sửa đầu việc đẹp
+    const editModal = document.getElementById("edit-modal");
+    const closeEdit = () => {
+      editModal.classList.remove("open");
+      editingTaskCtx = null;
+    };
+    document.getElementById("btn-close-edit").addEventListener("click", closeEdit);
+    document.getElementById("btn-cancel-edit").addEventListener("click", closeEdit);
+    editModal.addEventListener("click", (e) => {
+      if (e.target === editModal) closeEdit();
+    });
+    document.getElementById("btn-save-edit").addEventListener("click", () => {
+      if (!editingTaskCtx) return;
+      const { room, floorId, taskId } = editingTaskCtx;
+      const task = (room.tasks || []).find((x) => x.id === taskId);
+      if (!task) return closeEdit();
+      const tTitle = document.getElementById("e-title").value.trim();
+      if (tTitle) task.title = tTitle;
+      task.project = document.getElementById("e-project").value;
+      task.stage = document.getElementById("e-stage").value;
+      task.category = document.getElementById("e-cat").value;
+      task.party = document.getElementById("e-party").value;
+      task.assignee = document.getElementById("e-assignee").value.trim() || room.lead || "QLTK";
+      task.due = document.getElementById("e-due").value || "";
+      task.priority = document.getElementById("e-prio").value;
+      task.done = document.getElementById("e-done").value === "1";
+      task.driveUrl = document.getElementById("e-drive").value.trim();
+      task.note = document.getElementById("e-note").value.trim();
+
+      autoUpdateRoomStatusText(room);
+      office3d.refreshRoomPill(room.id);
+      if (currentRoomRef && currentRoomRef.room.id === room.id) {
+        renderDrawer(room, floorId);
+      }
+      saveData(true);
+      closeEdit();
+      showToast("Đã cập nhật đầu việc thành công!");
+    });
+
+    // Modal Bảng Tổng hợp & Xuất Excel
+    const summaryModal = document.getElementById("summary-modal");
+    document.getElementById("btn-summary").addEventListener("click", () => {
+      const projSel = document.getElementById("sum-proj");
+      projSel.innerHTML =
+        `<option value="ALL">Tất cả dự án</option>` +
+        (officeData.projects || [])
+          .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+          .join("");
+      projSel.value = activeProjectFilter;
+      renderSummaryTable();
+      summaryModal.classList.add("open");
+    });
+    document.getElementById("btn-close-summary").addEventListener("click", () => {
+      summaryModal.classList.remove("open");
+    });
+    summaryModal.addEventListener("click", (e) => {
+      if (e.target === summaryModal) summaryModal.classList.remove("open");
+    });
+    document.getElementById("sum-proj").addEventListener("change", renderSummaryTable);
+    document.getElementById("sum-status").addEventListener("change", renderSummaryTable);
+    document.getElementById("btn-export-excel").addEventListener("click", exportSummaryCSV);
 
     // Modal Cấu hình Công ty, Tên 2 Dự án & Dữ liệu
     const syncModal = document.getElementById("sync-modal");
@@ -603,6 +718,178 @@
       syncModal.classList.remove("open");
       showToast("Đã khôi phục dữ liệu mặc định");
     });
+  }
+
+  function normalizeDateInput(val) {
+    if (!val) return "";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(val)) return val;
+    const m = val.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) {
+      let a = Number(m[1]), b = Number(m[2]), y = m[3];
+      // Hỗ trợ cả DD/MM/YYYY và MM/DD/YYYY
+      let d = a, mo = b;
+      if (b > 12) { mo = a; d = b; }
+      return `${y}-${String(mo).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    }
+    return "";
+  }
+
+  function openEditModal(room, floorId, task) {
+    editingTaskCtx = { room, floorId, taskId: task.id };
+    const eProj = document.getElementById("e-project");
+    eProj.innerHTML = (officeData.projects || [])
+      .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+      .join("");
+
+    document.getElementById("e-title").value = task.title || "";
+    eProj.value = task.project || "DA1";
+    document.getElementById("e-stage").value = task.stage || "Khác";
+    document.getElementById("e-cat").value = task.category || "Hồ sơ trình duyệt";
+    document.getElementById("e-party").value = task.party || "Nội bộ CĐT";
+    document.getElementById("e-assignee").value = task.assignee || room.lead || "";
+    document.getElementById("e-due").value = normalizeDateInput(task.due);
+    document.getElementById("e-prio").value = task.priority || "normal";
+    document.getElementById("e-done").value = task.done ? "1" : "0";
+    document.getElementById("e-drive").value = task.driveUrl || "";
+    document.getElementById("e-note").value = task.note || "";
+
+    document.getElementById("edit-modal").classList.add("open");
+  }
+
+  function getFilteredSummaryRows() {
+    const proj = document.getElementById("sum-proj").value;
+    const st = document.getElementById("sum-status").value;
+    const rows = [];
+    officeData.floors.forEach((f) => {
+      f.rooms.forEach((r) => {
+        (r.tasks || []).forEach((t) => {
+          if (proj !== "ALL" && (t.project || "CHUNG") !== proj) return;
+          const over = isOverdue(t);
+          if (st === "OPEN" && t.done) return;
+          if (st === "DONE" && !t.done) return;
+          if (st === "ALERT" && (t.done || (t.priority !== "high" && !over))) return;
+          rows.push({ floor: f, room: r, task: t, overdue: over });
+        });
+      });
+    });
+    return rows;
+  }
+
+  function renderSummaryTable() {
+    const rows = getFilteredSummaryRows();
+    const openCnt = rows.filter((x) => !x.task.done).length;
+    const doneCnt = rows.filter((x) => x.task.done).length;
+    const alertCnt = rows.filter((x) => !x.task.done && (x.task.priority === "high" || x.overdue)).length;
+    document.getElementById("summary-stats").textContent =
+      `Tổng: ${rows.length} đầu việc · Đang mở: ${openCnt} · Gấp/Quá hạn: ${alertCnt} · Hoàn thành: ${doneCnt}`;
+
+    const tbody = document.getElementById("summary-tbody");
+    if (!rows.length) {
+      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:18px">Không có đầu việc nào khớp bộ lọc.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = rows
+      .map(({ floor, room, task, overdue }) => {
+        const projClass = task.project === "DA1" ? "da1" : task.project === "DA2" ? "da2" : "";
+        const stBadge = task.done
+          ? `<span class="t-badge" style="background:rgba(16,185,129,.16);color:#059669">Hoàn thành</span>`
+          : overdue
+          ? `<span class="t-badge overdue">Quá hạn</span>`
+          : task.priority === "high"
+          ? `<span class="t-badge rfi">Gấp</span>`
+          : `<span class="t-badge">Đang xử lý</span>`;
+        const driveCell =
+          task.driveUrl && /^https?:\/\//i.test(task.driveUrl)
+            ? `<a class="t-link" href="${escapeHTML(task.driveUrl)}" target="_blank" rel="noopener">📂 Mở</a>`
+            : `<span style="color:var(--text-muted)">—</span>`;
+        return `
+          <tr>
+            <td>
+              <div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(floor.shortName)}</div>
+              <a class="room-jump" data-room-id="${escapeHTML(room.id)}" data-floor-id="${floor.id}">${escapeHTML(room.shortName || room.name)}</a>
+            </td>
+            <td><span class="t-badge ${projClass}">${escapeHTML(getShortProjectTag(task.project))}</span></td>
+            <td>
+              <span class="t-badge stage">${escapeHTML(task.stage || "Khác")}</span>
+              <div style="font-size:10.5px;color:var(--text-muted);margin-top:2px">${escapeHTML(task.category || "")}</div>
+            </td>
+            <td>
+              <div style="font-weight:600">${escapeHTML(task.title)}</div>
+              ${task.note ? `<div style="font-size:11px;color:var(--text-muted);margin-top:2px">📝 ${escapeHTML(task.note)}</div>` : ""}
+            </td>
+            <td>
+              <div>${escapeHTML(task.assignee || room.lead || "")}</div>
+              <div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(task.party || "")}</div>
+            </td>
+            <td style="white-space:nowrap">${escapeHTML(formatDateVN(task.due))}</td>
+            <td>${stBadge}</td>
+            <td>${driveCell}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    tbody.querySelectorAll(".room-jump").forEach((a) => {
+      a.addEventListener("click", () => {
+        document.getElementById("summary-modal").classList.remove("open");
+        const fid = Number(a.dataset.floorId);
+        office3d.setFloor(fid, false);
+        syncFloorButtons(fid);
+        office3d.selectRoom(a.dataset.roomId);
+      });
+    });
+  }
+
+  function exportSummaryCSV() {
+    const rows = getFilteredSummaryRows();
+    const headers = [
+      "Tầng",
+      "Phòng / Bộ phận",
+      "Dự án",
+      "Giai đoạn",
+      "Phân loại",
+      "Nội dung đầu việc",
+      "Người phụ trách",
+      "Đơn vị liên quan",
+      "Hạn chót",
+      "Mức độ",
+      "Trạng thái",
+      "Ghi chú",
+      "Link Hồ sơ"
+    ];
+    const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
+    const lines = [headers.map(esc).join(",")];
+    rows.forEach(({ floor, room, task, overdue }) => {
+      lines.push(
+        [
+          floor.shortName,
+          room.name,
+          getProjectName(task.project),
+          task.stage || "",
+          task.category || "",
+          task.title || "",
+          task.assignee || room.lead || "",
+          task.party || "",
+          formatDateVN(task.due),
+          task.priority === "high" ? "Gấp" : "Bình thường",
+          task.done ? "Hoàn thành" : overdue ? "Quá hạn" : "Đang xử lý",
+          task.note || "",
+          task.driveUrl || ""
+        ]
+          .map(esc)
+          .join(",")
+      );
+    });
+    const csv = "\uFEFF" + lines.join("\r\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `BaoCao_QLTK_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Đã xuất file báo cáo Excel (.csv)!");
   }
 
   function applyPillsMode(mode) {

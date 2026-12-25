@@ -40,7 +40,8 @@
         <span>🔍</span>
         <input id="search-input" type="text" placeholder="Tìm phòng, nhân sự, RFI..." />
       </div>
-      <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Nhãn: Gọn</button>
+      <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Excel báo cáo">📊 Tổng hợp</button>
+      <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
       <button id="btn-sync" class="icon-btn" title="Cấu hình tên dự án, Xuất/Nhập JSON & Kết nối API">⚡ Dữ liệu</button>
       <button id="btn-theme" class="icon-btn" title="Đổi giao diện Sáng / Tối">🌙 Tối</button>
     </div>
@@ -157,6 +158,141 @@
 
   <div id="hint-bar">Kéo: Xoay · Cuộn: Zoom · Click phòng: Chi tiết</div>
   <div id="toast"></div>
+
+  <!-- Edit Task Modal (Form sửa đầu việc đẹp, có chọn lịch & ghi chú) -->
+  <div id="edit-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 style="margin:0">Cập nhật đầu việc / RFI</h3>
+        <button id="btn-close-edit" class="close-btn">&times;</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px">
+        <div>
+          <div class="section-label">Nội dung đầu việc</div>
+          <input id="e-title" class="field-input" type="text" />
+        </div>
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Dự án</div>
+            <select id="e-project" class="field-input"></select>
+          </div>
+          <div>
+            <div class="section-label">Giai đoạn</div>
+            <select id="e-stage" class="field-input">
+              <option value="TKCS">TKCS</option>
+              <option value="TKKT">TKKT</option>
+              <option value="BVTC">BVTC</option>
+              <option value="Shopdrawing">Shopdrawing</option>
+              <option value="Khác">Khác</option>
+            </select>
+          </div>
+        </div>
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Phân loại</div>
+            <select id="e-cat" class="field-input">
+              <option value="RFI">RFI</option>
+              <option value="Hồ sơ trình duyệt">Hồ sơ trình duyệt</option>
+              <option value="Pháp lý">Pháp lý</option>
+              <option value="Chốt phương án">Chốt phương án</option>
+              <option value="Nội bộ">Nội bộ</option>
+            </select>
+          </div>
+          <div>
+            <div class="section-label">Đơn vị liên quan</div>
+            <select id="e-party" class="field-input">
+              <option value="Tư vấn TK">Tư vấn TK</option>
+              <option value="Thẩm tra">Thẩm tra</option>
+              <option value="Nhà thầu">Nhà thầu</option>
+              <option value="Nội bộ CĐT">Nội bộ CĐT</option>
+              <option value="Ban QLDA">Ban QLDA</option>
+              <option value="Cơ quan nhà nước">Cơ quan nhà nước</option>
+            </select>
+          </div>
+        </div>
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Người phụ trách</div>
+            <input id="e-assignee" class="field-input" type="text" />
+          </div>
+          <div>
+            <div class="section-label">Hạn chót</div>
+            <input id="e-due" class="field-input" type="date" />
+          </div>
+        </div>
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Mức độ</div>
+            <select id="e-prio" class="field-input">
+              <option value="normal">Bình thường</option>
+              <option value="high">Gấp</option>
+            </select>
+          </div>
+          <div>
+            <div class="section-label">Trạng thái</div>
+            <select id="e-done" class="field-input">
+              <option value="0">Đang xử lý</option>
+              <option value="1">Đã hoàn thành</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <div class="section-label">Link Google Drive hồ sơ</div>
+          <input id="e-drive" class="field-input" type="url" placeholder="https://drive.google.com/..." />
+        </div>
+        <div>
+          <div class="section-label">Ghi chú tiến độ / Trao đổi</div>
+          <input id="e-note" class="field-input" type="text" placeholder="VD: Đã nhắc TVTK ngày 25/12, hẹn thứ 2 nộp CAD..." />
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="btn-cancel-edit" class="icon-btn" style="height:34px">Hủy</button>
+        <button id="btn-save-edit" class="btn-primary">Lưu thay đổi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Summary Report & Excel Export Modal -->
+  <div id="summary-modal" class="modal-backdrop">
+    <div class="modal-card wide">
+      <div class="modal-head">
+        <div>
+          <h3 style="margin:0">Bảng Tổng hợp Đầu việc & RFI toàn công ty</h3>
+          <div id="summary-stats" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
+        </div>
+        <button id="btn-close-summary" class="close-btn">&times;</button>
+      </div>
+      <div class="summary-filters">
+        <div style="display:flex;gap:6px;flex-wrap:wrap">
+          <select id="sum-proj" class="field-input" style="width:auto"></select>
+          <select id="sum-status" class="field-input" style="width:auto">
+            <option value="ALL">Tất cả trạng thái</option>
+            <option value="OPEN">Chưa hoàn thành</option>
+            <option value="ALERT">Gấp / Quá hạn</option>
+            <option value="DONE">Đã hoàn thành</option>
+          </select>
+        </div>
+        <button id="btn-export-excel" class="btn-primary">📥 Xuất Excel (.csv)</button>
+      </div>
+      <div class="summary-table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th>Tầng / Phòng</th>
+              <th>Dự án</th>
+              <th>GĐ · Loại</th>
+              <th>Nội dung đầu việc</th>
+              <th>Phụ trách / ĐV</th>
+              <th>Hạn chót</th>
+              <th>Trạng thái</th>
+              <th>Hồ sơ</th>
+            </tr>
+          </thead>
+          <tbody id="summary-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
 
   <!-- Data, Naming & API Sync Modal -->
   <div id="sync-modal" class="modal-backdrop">
