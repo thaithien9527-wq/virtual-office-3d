@@ -17,6 +17,7 @@ class VirtualOffice3D {
     this.floorGroups = {}; // floorId -> THREE.Group
     this.roomEntries = {}; // roomId -> { room, floorId, hitMesh, highlightMesh, anchorPos, pillEl, group }
     this.animatedAvatars = [];
+    this.seatedAvatars = {}; // staffName -> avatarGroup
     this.animatedRings = [];
     this.walkers = [];
     this.speechBubbles = [];
@@ -305,9 +306,9 @@ class VirtualOffice3D {
     this.speechBubbles = [];
 
     const walkerProfiles = [
-      { name: "Nhi", color: "#9333EA", gender: "female", home: [-8.2, 0.25] },
-      { name: "Nga", color: "#059669", gender: "female", home: [-2.8, 0.25] },
-      { name: "Chị Mai", color: "#B45309", gender: "female", home: [-2.8, 0.4] }
+      { name: "Nhi", color: "#9333EA", gender: "female", doorX: -8.25, doorZ: 1.05 },
+      { name: "Nga", color: "#059669", gender: "female", doorX: -2.75, doorZ: -0.55 },
+      { name: "Chị Mai", color: "#B45309", gender: "female", doorX: -2.75, doorZ: 1.05 }
     ];
 
     const chatSpots = [
@@ -321,22 +322,21 @@ class VirtualOffice3D {
     walkerProfiles.forEach((wp, idx) => {
       const g = new THREE.Group();
       this._addAvatar(g, 0, 0, 0, { name: wp.name, color: wp.color, gender: wp.gender }, false);
-      g.position.set(wp.home[0], 0, wp.home[1]);
+      g.position.set(wp.doorX, 0, wp.doorZ);
+      g.visible = false; // Ban đầu đang ngồi làm việc trong phòng -> ẩn nhân vật đứng
       f1.add(g);
 
-      const spot = chatSpots[(idx * 2) % chatSpots.length];
       this.walkers.push({
         name: wp.name,
         mesh: g,
-        waypoints: [
-          { x: wp.home[0], z: 0.25 },
-          { x: spot.x, z: 0.25 },
-          { x: spot.x, z: spot.z }
-        ],
+        doorX: wp.doorX,
+        doorZ: wp.doorZ,
+        state: "seated", // seated -> going -> chatting -> returning -> seated
+        waypoints: [],
         wpIndex: 0,
-        speed: 1.55 + idx * 0.15,
-        pauseUntil: performance.now() + 1500 + idx * 2400,
-        currentSpot: spot,
+        speed: 1.55 + idx * 0.12,
+        nextActionAt: performance.now() + 2500 + idx * 4500,
+        currentSpot: null,
         chatSpots,
         phase: idx * 2.1
       });
@@ -1256,6 +1256,10 @@ class VirtualOffice3D {
       isAI
     });
 
+    if (isSeated && staffMember && staffMember.name) {
+      this.seatedAvatars[staffMember.name] = g;
+    }
+
     parent.add(g);
   }
 
@@ -1591,40 +1595,70 @@ class VirtualOffice3D {
     const f1 = this.floorGroups[1];
     if (!f1 || !f1.visible || !this.walkers.length) return;
 
-    this.walkers.forEach((wk) => {
-      if (now < wk.pauseUntil) {
-        wk.mesh.position.y = 0;
-        return;
-      }
+    const moveAlong = (wk) => {
       const target = wk.waypoints[wk.wpIndex];
-      if (!target) return;
+      if (!target) return true;
       const dx = target.x - wk.mesh.position.x;
       const dz = target.z - wk.mesh.position.z;
       const dist = Math.hypot(dx, dz);
-
       if (dist < 0.08) {
         wk.wpIndex++;
-        if (wk.wpIndex >= wk.waypoints.length) {
-          wk.pauseUntil = now + 5200 + Math.random() * 3500;
+        return wk.wpIndex >= wk.waypoints.length;
+      }
+      const step = Math.min(dist, wk.speed * dt);
+      wk.mesh.position.x += (dx / dist) * step;
+      wk.mesh.position.z += (dz / dist) * step;
+      wk.mesh.rotation.y = Math.atan2(dx, dz);
+      wk.mesh.position.y = Math.abs(Math.sin(now * 0.012 + wk.phase)) * 0.055;
+      return false;
+    };
+
+    this.walkers.forEach((wk) => {
+      const seatedMesh = this.seatedAvatars[wk.name];
+
+      if (wk.state === "seated") {
+        if (now >= wk.nextActionAt) {
+          const spot = wk.chatSpots[Math.floor(Math.random() * wk.chatSpots.length)];
+          wk.currentSpot = spot;
+          wk.mesh.position.set(wk.doorX, 0, wk.doorZ);
+          wk.waypoints = [
+            { x: wk.doorX, z: 0.25 },
+            { x: spot.x, z: 0.25 },
+            { x: spot.x, z: spot.z }
+          ];
+          wk.wpIndex = 0;
+          if (seatedMesh) seatedMesh.visible = false;
+          wk.mesh.visible = true;
+          wk.state = "going";
+        }
+      } else if (wk.state === "going") {
+        if (moveAlong(wk)) {
+          wk.mesh.position.y = 0;
+          wk.state = "chatting";
+          wk.nextActionAt = now + 4800 + Math.random() * 2800;
           if (wk.currentSpot && wk.currentSpot.lines && this.speechBubbles.length < 2) {
             const line = wk.currentSpot.lines[Math.floor(Math.random() * wk.currentSpot.lines.length)];
             this._spawnBubble(1, wk.mesh.position.x, 1.85, wk.mesh.position.z, `${wk.name}: ${line}`, 4200);
           }
-          const nextSpot = wk.chatSpots[Math.floor(Math.random() * wk.chatSpots.length)];
-          wk.currentSpot = nextSpot;
+        }
+      } else if (wk.state === "chatting") {
+        wk.mesh.position.y = 0;
+        if (now >= wk.nextActionAt) {
           wk.waypoints = [
             { x: wk.mesh.position.x, z: 0.25 },
-            { x: nextSpot.x, z: 0.25 },
-            { x: nextSpot.x, z: nextSpot.z }
+            { x: wk.doorX, z: 0.25 },
+            { x: wk.doorX, z: wk.doorZ }
           ];
           wk.wpIndex = 0;
+          wk.state = "returning";
         }
-      } else {
-        const step = Math.min(dist, wk.speed * dt);
-        wk.mesh.position.x += (dx / dist) * step;
-        wk.mesh.position.z += (dz / dist) * step;
-        wk.mesh.rotation.y = Math.atan2(dx, dz);
-        wk.mesh.position.y = Math.abs(Math.sin(now * 0.012 + wk.phase)) * 0.06;
+      } else if (wk.state === "returning") {
+        if (moveAlong(wk)) {
+          wk.mesh.visible = false;
+          if (seatedMesh) seatedMesh.visible = true;
+          wk.state = "seated";
+          wk.nextActionAt = now + 6500 + Math.random() * 6000;
+        }
       }
     });
   }
