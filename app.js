@@ -47,6 +47,7 @@
   renderProjectFilter();
   renderTopKPIs();
   renderFloorSwitcher();
+  renderFloorChatWidget();
   bindEvents();
   initCloudSync();
 
@@ -130,28 +131,38 @@
       },
       onRemoteChatHistory: (chats) => {
         ensureCafeData();
-        officeData.cafe.chat = chats.map((c) => ({
-          id: "db_" + c.id,
-          sender: c.sender,
-          text: c.message,
-          time: c.created_at
-        }));
+        officeData.cafe.chat = chats.map((c) => {
+          const parsed = decodeChannelMessage(c.message);
+          return {
+            id: "db_" + c.id,
+            channel: parsed.channel,
+            sender: c.sender,
+            text: parsed.text,
+            time: c.created_at
+          };
+        });
         renderCafeChat();
+        renderFloorChatWidget();
       },
       onNewChatMessage: (c) => {
         ensureCafeData();
         const cid = "db_" + c.id;
         if (officeData.cafe.chat.some((x) => x.id === cid)) return;
+        const parsed = decodeChannelMessage(c.message);
         officeData.cafe.chat.push({
           id: cid,
+          channel: parsed.channel,
           sender: c.sender,
-          text: c.message,
+          text: parsed.text,
           time: c.created_at
         });
-        if (officeData.cafe.chat.length > 80) officeData.cafe.chat.shift();
+        if (officeData.cafe.chat.length > 120) officeData.cafe.chat.shift();
         renderCafeChat();
-        office3d.triggerCafeSpeech(c.sender, c.message);
-        showToast(`💬 ${c.sender}: ${c.message.slice(0, 48)}`);
+        renderFloorChatWidget();
+        if (parsed.channel === "cafe" || parsed.channel === "F1" || parsed.channel === "ALL") {
+          office3d.triggerCafeSpeech(c.sender, parsed.text);
+        }
+        showToast(`💬 [${channelLabel(parsed.channel)}] ${c.sender}: ${parsed.text.slice(0, 44)}`);
       }
     });
   }
@@ -409,6 +420,7 @@
     document.querySelectorAll("#floor-tabs .floor-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.floor === String(activeFloor));
     });
+    renderFloorChatWidget();
   }
 
   function hasRoomEditPermission(roomId) {
@@ -757,6 +769,48 @@
       saveData(true);
       closeEdit();
       showToast("Đã cập nhật đầu việc thành công!");
+    });
+
+    // Hộp thoại Chat nhóm theo tầng (góc dưới trái)
+    const fcWidget = document.getElementById("floor-chat-widget");
+    const fcToggle = document.getElementById("fc-toggle");
+    if (window.innerWidth <= 768) {
+      fcWidget.classList.add("collapsed");
+      fcToggle.textContent = "💬";
+    }
+    document.getElementById("fc-head").addEventListener("click", () => {
+      const col = fcWidget.classList.toggle("collapsed");
+      fcToggle.textContent = col ? "💬" : "—";
+    });
+    const sendFloorChat = async () => {
+      const inp = document.getElementById("fc-input");
+      const text = inp.value.trim();
+      if (!text) return;
+      inp.value = "";
+      const ch = getCurrentFloorChannel();
+      const sender =
+        window.CloudSync && window.CloudSync.user
+          ? window.CloudSync.getProfile().displayName.replace(" (Admin)", "")
+          : "Thiên";
+      const encoded = `[${ch}] ${text}`;
+      if (window.CloudSync && window.CloudSync.isReady && window.CloudSync.user) {
+        const ok = await window.CloudSync.sendChatMessage(sender, encoded);
+        if (ok) return;
+      }
+      ensureCafeData();
+      officeData.cafe.chat.push({
+        id: "c_" + Date.now(),
+        channel: ch,
+        sender,
+        text,
+        time: new Date().toISOString()
+      });
+      saveData(false);
+      renderFloorChatWidget();
+    };
+    document.getElementById("fc-send").addEventListener("click", sendFloorChat);
+    document.getElementById("fc-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendFloorChat();
     });
 
     // Modal Góc Cà phê · Order nước, Chia tiền & Chat vui
@@ -1406,14 +1460,76 @@
     );
   }
 
+  function getCurrentFloorChannel() {
+    return office3d.activeFloor === "all" ? "ALL" : "F" + office3d.activeFloor;
+  }
+
+  function decodeChannelMessage(raw) {
+    const s = String(raw || "");
+    const m = s.match(/^\[(F[1-9]|ALL|cafe)\]\s*([\s\S]*)$/);
+    if (m) return { channel: m[1], text: m[2] };
+    return { channel: "cafe", text: s };
+  }
+
+  function channelLabel(ch) {
+    const map = {
+      F1: "Tầng 1 · Chuyên môn",
+      F2: "Tầng 2 · Ban QLDA",
+      F3: "Tầng 3 · Ban Lãnh đạo",
+      F4: "Tầng 4 · Đối tác TVTK",
+      ALL: "Toàn công ty",
+      cafe: "Góc Cà phê"
+    };
+    return map[ch] || ch;
+  }
+
+  function renderFloorChatWidget() {
+    const titleEl = document.getElementById("fc-title-text");
+    const bodyEl = document.getElementById("fc-body");
+    if (!titleEl || !bodyEl) return;
+
+    const ch = getCurrentFloorChannel();
+    titleEl.textContent = "Chat " + channelLabel(ch);
+
+    ensureCafeData();
+    const list = (officeData.cafe.chat || []).filter((m) => {
+      const mCh = m.channel || "cafe";
+      if (ch === "ALL") return true;
+      if (ch === "F1") return mCh === "F1" || mCh === "cafe";
+      return mCh === ch;
+    });
+
+    if (!list.length) {
+      bodyEl.innerHTML = `<div style="margin:auto;text-align:center;font-size:11px;color:var(--text-muted);padding:12px">Chưa có tin nhắn ở <b>${escapeHTML(
+        channelLabel(ch)
+      )}</b>.<br/>Nhắn 1 câu để trao đổi nhanh ngay! 💬</div>`;
+      return;
+    }
+
+    bodyEl.innerHTML = list
+      .slice(-30)
+      .map((m) => {
+        const tm = m.time ? formatDateTimeVN(m.time).split(" ")[1] || "" : "";
+        return `
+          <div class="fc-msg">
+            <div class="fc-msg-meta"><b>${escapeHTML(m.sender)}</b><span>${escapeHTML(tm)}</span></div>
+            <div>${escapeHTML(m.text)}</div>
+          </div>
+        `;
+      })
+      .join("");
+    bodyEl.scrollTop = bodyEl.scrollHeight;
+  }
+
   function renderCafeChat() {
     ensureCafeData();
     const box = document.getElementById("cafe-chat-list");
-    if (!officeData.cafe.chat.length) {
+    const cafeList = officeData.cafe.chat.filter((m) => !m.channel || m.channel === "cafe" || m.channel === "F1");
+    if (!cafeList.length) {
       box.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:12px;margin:auto">Góc Cà phê đang yên ắng — nhắn 1 câu rủ chị em uống nước nào! ☕</div>`;
       return;
     }
-    box.innerHTML = officeData.cafe.chat
+    box.innerHTML = cafeList
       .map(
         (m) => `
       <div class="chat-msg">

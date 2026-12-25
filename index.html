@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_15" />
+  <link rel="stylesheet" href="styles.css?v=20261225_16" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -150,6 +150,22 @@
       </div>
     </div>
   </aside>
+
+  <!-- Floating Floor Group Chat Widget (Góc dưới bên trái · Tự đổi theo tầng) -->
+  <section id="floor-chat-widget">
+    <div id="fc-head" class="fc-head" title="Bấm để thu gọn / mở hộp thoại chat">
+      <div class="fc-title">
+        <span class="online-dot"></span>
+        <span id="fc-title-text">Chat Tầng 1 · Chuyên môn</span>
+      </div>
+      <button id="fc-toggle" class="fc-toggle-btn" title="Thu gọn / Mở rộng">—</button>
+    </div>
+    <div id="fc-body" class="fc-body"></div>
+    <div class="fc-input-row">
+      <input id="fc-input" type="text" placeholder="Nhắn tin nhóm tầng này..." />
+      <button id="fc-send" class="fc-send-btn">Gửi</button>
+    </div>
+  </section>
 
   <!-- Bottom Floor Switcher & Camera Controls -->
   <nav id="floor-switcher">
@@ -614,9 +630,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_15"></script>
-  <script src="office3d.js?v=20261225_15"></script>
-  <script src="supabase_sync.js?v=20261225_15"></script>
-  <script src="app.js?v=20261225_15"></script>
+  <script src="data.js?v=20261225_16"></script>
+  <script src="office3d.js?v=20261225_16"></script>
+  <script src="supabase_sync.js?v=20261225_16"></script>
+  <script src="app.js?v=20261225_16"></script>
 </body>
 </html>
