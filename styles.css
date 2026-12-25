@@ -1068,6 +1068,73 @@ body.dark .speech-bubble {
 }
 .chat-msg-head b { color: var(--accent); }
 
+/* Màn hình Đăng nhập Bảo mật Cấp 2 (Supabase Auth Gate) */
+#auth-gate {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 60%, #1d4ed8 100%);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+#auth-gate.open { display: flex; }
+.auth-card {
+  width: 390px;
+  max-width: 100%;
+  background: #ffffff;
+  color: #0f172a;
+  border-radius: 20px;
+  padding: 26px 24px 22px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.4);
+}
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.auth-brand .brand-logo {
+  width: 42px;
+  height: 42px;
+  font-size: 16px;
+  border-radius: 12px;
+}
+.auth-err {
+  display: none;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #fee2e2;
+  color: #b91c1c;
+  font-size: 12px;
+  font-weight: 600;
+}
+.auth-err.show { display: block; }
+#user-badge {
+  display: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 8px;
+  height: 28px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  cursor: pointer;
+}
+#user-badge:hover {
+  background: var(--surface-soft);
+}
+.online-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #10b981;
+  box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
+}
+
 /* Toast */
 #toast {
   position: fixed;

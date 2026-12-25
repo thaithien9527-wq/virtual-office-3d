@@ -48,6 +48,113 @@
   renderTopKPIs();
   renderFloorSwitcher();
   bindEvents();
+  initCloudSync();
+
+  function initCloudSync() {
+    if (!window.CloudSync) return;
+
+    // Xử lý form đăng nhập
+    const authForm = document.getElementById("auth-form");
+    const authErr = document.getElementById("auth-err");
+    const authBtn = document.getElementById("btn-auth-submit");
+    if (authForm) {
+      authForm.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        authErr.classList.remove("show");
+        authBtn.disabled = true;
+        authBtn.textContent = "Đang đăng nhập...";
+        try {
+          const email = document.getElementById("auth-email").value.trim();
+          const pass = document.getElementById("auth-pass").value;
+          await window.CloudSync.signIn(email, pass);
+        } catch (err) {
+          authErr.textContent = "Sai email hoặc mật khẩu (hoặc chưa tạo tài khoản trên Supabase).";
+          authErr.classList.add("show");
+        } finally {
+          authBtn.disabled = false;
+          authBtn.textContent = "Đăng nhập vào Văn phòng 3D";
+        }
+      });
+    }
+
+    const userBadge = document.getElementById("user-badge");
+    if (userBadge) {
+      userBadge.addEventListener("click", () => {
+        if (confirm(`Đăng xuất tài khoản ${window.CloudSync.getDisplayName()}?`)) {
+          window.CloudSync.signOut();
+        }
+      });
+    }
+
+    window.CloudSync.init({
+      getLocalData: () => officeData,
+      onRemoteData: (remoteData) => {
+        if (!remoteData || !Array.isArray(remoteData.floors)) return;
+        const prevRoomId = currentRoomRef ? currentRoomRef.room.id : null;
+        const prevFloorId = currentRoomRef ? currentRoomRef.floorId : null;
+        // Giữ lại chat hiện có nếu remoteData chưa gộp
+        const existingChat = officeData.cafe && officeData.cafe.chat ? officeData.cafe.chat : [];
+        officeData = remoteData;
+        if (!officeData.cafe) officeData.cafe = { ship: 15000, discount: 0, orders: [], chat: existingChat };
+        if (!Array.isArray(officeData.cafe.chat) || !officeData.cafe.chat.length) officeData.cafe.chat = existingChat;
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(officeData));
+        } catch (_) {}
+
+        // Cập nhật đồng bộ lại các room reference trong 3D mà không reset góc camera
+        officeData.floors.forEach((f) => {
+          f.rooms.forEach((r) => {
+            const entry = office3d.roomEntries[r.id];
+            if (entry) {
+              entry.room = r;
+              office3d.refreshRoomPill(r.id);
+            }
+          });
+        });
+        renderBrand();
+        renderProjectFilter();
+        renderTopKPIs();
+        applyProjectFilterVisuals();
+        if (prevRoomId && office3d.roomEntries[prevRoomId]) {
+          currentRoomRef = { room: office3d.roomEntries[prevRoomId].room, floorId: prevFloorId };
+          renderDrawer(currentRoomRef.room, prevFloorId);
+        }
+        if (document.getElementById("cafe-modal").classList.contains("open")) {
+          renderCafeMenuUI();
+          renderCafeOrders();
+        }
+        if (document.getElementById("summary-modal").classList.contains("open")) {
+          renderSummaryTable();
+          renderHistoryTable();
+        }
+      },
+      onRemoteChatHistory: (chats) => {
+        ensureCafeData();
+        officeData.cafe.chat = chats.map((c) => ({
+          id: "db_" + c.id,
+          sender: c.sender,
+          text: c.message,
+          time: c.created_at
+        }));
+        renderCafeChat();
+      },
+      onNewChatMessage: (c) => {
+        ensureCafeData();
+        const cid = "db_" + c.id;
+        if (officeData.cafe.chat.some((x) => x.id === cid)) return;
+        officeData.cafe.chat.push({
+          id: cid,
+          sender: c.sender,
+          text: c.message,
+          time: c.created_at
+        });
+        if (officeData.cafe.chat.length > 80) officeData.cafe.chat.shift();
+        renderCafeChat();
+        office3d.triggerCafeSpeech(c.sender, c.message);
+        showToast(`💬 ${c.sender}: ${c.message.slice(0, 48)}`);
+      }
+    });
+  }
 
   function loadData() {
     try {
@@ -98,6 +205,9 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(officeData));
     } catch (err) {
       console.warn("Lỗi lưu localStorage:", err);
+    }
+    if (window.CloudSync && window.CloudSync.isReady) {
+      window.CloudSync.schedulePushState(officeData);
     }
     renderTopKPIs();
     applyProjectFilterVisuals();
@@ -728,11 +838,16 @@
     });
     document.getElementById("btn-cafe-menu-ai").addEventListener("click", scanCafeMenuWithAI);
 
-    const sendChat = () => {
+    const sendChat = async () => {
       const sender = document.getElementById("chat-sender").value;
       const inp = document.getElementById("chat-input");
       const text = inp.value.trim();
       if (!text) return;
+      inp.value = "";
+      if (window.CloudSync && window.CloudSync.isReady && window.CloudSync.user) {
+        const ok = await window.CloudSync.sendChatMessage(sender, text);
+        if (ok) return; // Realtime tự nhận và hiện bong bóng + tin nhắn cho mọi người!
+      }
       ensureCafeData();
       officeData.cafe.chat.push({
         id: "c_" + Date.now(),
@@ -741,7 +856,6 @@
         time: new Date().toISOString()
       });
       if (officeData.cafe.chat.length > 80) officeData.cafe.chat.shift();
-      inp.value = "";
       saveData(false);
       renderCafeChat();
       office3d.triggerCafeSpeech(sender, text);

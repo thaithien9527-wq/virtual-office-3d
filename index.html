@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_13" />
+  <link rel="stylesheet" href="styles.css?v=20261225_14" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -48,6 +48,10 @@
         <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
         <button id="btn-sync" class="icon-btn sq" title="Cấu hình Công ty, API Key & Xuất/Nhập dữ liệu">⚙️</button>
         <button id="btn-theme" class="icon-btn sq" title="Đổi giao diện Sáng / Tối">🌙</button>
+        <span id="user-badge" title="Đang đồng bộ Online Realtime · Bấm để Đăng xuất">
+          <span class="online-dot"></span>
+          <span id="user-name-label">User</span>
+        </span>
       </div>
     </div>
   </header>
@@ -578,11 +582,41 @@
     </div>
   </div>
 
-  <!-- Local Three.js (Offline-ready) -->
+  <!-- Supabase Auth Login Gate (Bảo mật Cấp 2) -->
+  <div id="auth-gate" class="open">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-logo">3D</div>
+        <div>
+          <h2 style="margin:0;font-size:17px">Virtual Office 3D · QLTK</h2>
+          <div style="font-size:12px;color:#64748b">Đăng nhập nội bộ · Đồng bộ Online Realtime</div>
+        </div>
+      </div>
+      <form id="auth-form" style="display:flex;flex-direction:column;gap:10px">
+        <div>
+          <div class="section-label" style="color:#475569">Email công ty</div>
+          <input id="auth-email" class="field-input" type="email" required placeholder="ten@congty.vn" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1" />
+        </div>
+        <div>
+          <div class="section-label" style="color:#475569">Mật khẩu</div>
+          <input id="auth-pass" class="field-input" type="password" required placeholder="••••••••" style="background:#f8fafc;color:#0f172a;border-color:#cbd5e1" />
+        </div>
+        <div id="auth-err" class="auth-err"></div>
+        <button id="btn-auth-submit" type="submit" class="btn-primary" style="padding:10px;font-size:13px;margin-top:4px">Đăng nhập vào Văn phòng 3D</button>
+      </form>
+      <div style="margin-top:14px;font-size:11px;color:#64748b;text-align:center">
+        Tài khoản do Quản lý Thiết kế cấp · Dữ liệu được mã hóa &amp; bảo mật nội bộ
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Three.js + Supabase Online Realtime -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_13"></script>
-  <script src="office3d.js?v=20261225_13"></script>
-  <script src="app.js?v=20261225_13"></script>
+  <script src="data.js?v=20261225_14"></script>
+  <script src="office3d.js?v=20261225_14"></script>
+  <script src="supabase_sync.js?v=20261225_14"></script>
+  <script src="app.js?v=20261225_14"></script>
 </body>
 </html>
