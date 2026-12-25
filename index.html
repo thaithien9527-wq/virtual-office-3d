@@ -40,6 +40,7 @@
         <span>🔍</span>
         <input id="search-input" type="text" placeholder="Tìm phòng, nhân sự, RFI..." />
       </div>
+      <button id="btn-zalo" class="icon-btn" title="Nhập nhanh đầu việc từ tin nhắn hoặc ảnh chụp Zalo">✨ Từ Zalo</button>
       <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Excel báo cáo">📊 Tổng hợp</button>
       <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
       <button id="btn-sync" class="icon-btn" title="Cấu hình tên dự án, Xuất/Nhập JSON & Kết nối API">⚡ Dữ liệu</button>
@@ -158,6 +159,93 @@
 
   <div id="hint-bar">Kéo: Xoay · Cuộn: Zoom · Click phòng: Chi tiết</div>
   <div id="toast"></div>
+
+  <!-- Quick Import from Zalo Modal (Hỗ trợ dán chữ hoặc Ctrl+V ảnh chụp Zalo) -->
+  <div id="zalo-modal" class="modal-backdrop">
+    <div class="modal-card" style="width:540px">
+      <div class="modal-head">
+        <div>
+          <h3 style="margin:0">✨ Nhập nhanh đầu việc từ Zalo</h3>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">
+            Dán chữ copy từ Zalo hoặc bấm <b>Ctrl + V</b> dán trực tiếp ảnh chụp màn hình Zalo vào đây
+          </div>
+        </div>
+        <button id="btn-close-zalo" class="close-btn">&times;</button>
+      </div>
+
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <textarea id="z-input" class="zalo-paste-area" placeholder="Dán tin nhắn Zalo vào đây (VD: @Phan Trường em xem đại diện dự nhé - Thư mời 2026.12.25)... hoặc bấm Ctrl+V để dán ảnh chụp màn hình Zalo!"></textarea>
+
+        <div id="z-img-wrap" class="zalo-img-preview">
+          <img id="z-img-el" alt="Ảnh chụp Zalo" />
+          <div style="flex:1;min-width:0">
+            <div id="z-img-status" style="font-size:12px;font-weight:600">Đã dán ảnh chụp Zalo</div>
+            <div style="font-size:11px;color:var(--text-muted)">Dùng Gemini AI đọc tự động (cần API key miễn phí trong mục ⚡ Dữ liệu) hoặc tự điền nhanh bên dưới.</div>
+          </div>
+          <button id="btn-zalo-ai" class="btn-primary" style="padding:6px 10px;font-size:11.5px">🤖 AI đọc ảnh</button>
+          <button id="btn-zalo-clear-img" class="close-btn" title="Bỏ ảnh">&times;</button>
+        </div>
+
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Tự động nhận diện Phòng</div>
+            <select id="z-room" class="field-input"></select>
+          </div>
+          <div>
+            <div class="section-label">Dự án</div>
+            <select id="z-project" class="field-input"></select>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Nội dung đầu việc</div>
+          <input id="z-title" class="field-input" type="text" placeholder="Nội dung tóm tắt đầu việc..." />
+        </div>
+
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Giai đoạn · Loại</div>
+            <div style="display:flex;gap:5px">
+              <select id="z-stage" class="field-input" style="flex:1">
+                <option value="Khác">Khác</option>
+                <option value="TKCS">TKCS</option>
+                <option value="TKKT">TKKT</option>
+                <option value="BVTC">BVTC</option>
+                <option value="Shopdrawing">Shopdrawing</option>
+              </select>
+              <select id="z-cat" class="field-input" style="flex:1">
+                <option value="Nội bộ">Nội bộ</option>
+                <option value="RFI">RFI</option>
+                <option value="Hồ sơ trình duyệt">Hồ sơ trình duyệt</option>
+                <option value="Pháp lý">Pháp lý</option>
+                <option value="Chốt phương án">Chốt phương án</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <div class="section-label">Hạn chót · Mức độ</div>
+            <div style="display:flex;gap:5px">
+              <input id="z-due" class="field-input" type="date" style="flex:1" />
+              <select id="z-prio" class="field-input" style="width:88px">
+                <option value="normal">Thường</option>
+                <option value="high">Gấp</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Link file trên Google Drive (tùy chọn)</div>
+          <input id="z-drive" class="field-input" type="url" placeholder="https://drive.google.com/..." />
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button id="btn-cancel-zalo" class="icon-btn" style="height:34px">Đóng</button>
+        <button id="btn-add-zalo" class="btn-primary">+ Đưa vào phòng 3D</button>
+      </div>
+    </div>
+  </div>
 
   <!-- Edit Task Modal (Form sửa đầu việc đẹp, có chọn lịch & ghi chú) -->
   <div id="edit-modal" class="modal-backdrop">
@@ -316,6 +404,9 @@
           <input id="cfg-da2" class="field-input" type="text" />
         </div>
       </div>
+
+      <div class="section-label">Gemini API Key (miễn phí · để AI đọc ảnh chụp Zalo)</div>
+      <input id="cfg-gemini-key" class="field-input" type="password" placeholder="AIzaSy... (lấy miễn phí tại aistudio.google.com)" style="margin-bottom:8px" />
 
       <div class="section-label">Webhook / API URL (Giai đoạn 2 · Tùy chọn)</div>
       <input id="webhook-input" class="field-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />

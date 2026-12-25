@@ -6,6 +6,7 @@
   let officeData = loadData();
   let currentRoomRef = null; // { room, floorId }
   let editingTaskCtx = null; // { room, floorId, taskId }
+  let zaloPastedImageBase64 = null; // { mimeType, data }
   let activeProjectFilter = "ALL"; // ALL | DA1 | DA2 | CHUNG
   let isDark = localStorage.getItem("glabim_vo_theme") === "dark";
   let pillsMode = localStorage.getItem("glabim_vo_pills_mode") || "compact"; // compact | full | hidden
@@ -540,6 +541,86 @@
       showToast("Đã cập nhật đầu việc thành công!");
     });
 
+    // Modal Nhập nhanh từ Zalo (Text + Ảnh chụp màn hình Ctrl+V + Gemini Vision)
+    const zaloModal = document.getElementById("zalo-modal");
+    const closeZalo = () => zaloModal.classList.remove("open");
+    document.getElementById("btn-zalo").addEventListener("click", openZaloModal);
+    document.getElementById("btn-close-zalo").addEventListener("click", closeZalo);
+    document.getElementById("btn-cancel-zalo").addEventListener("click", closeZalo);
+    zaloModal.addEventListener("click", (e) => {
+      if (e.target === zaloModal) closeZalo();
+    });
+
+    const zInput = document.getElementById("z-input");
+    zInput.addEventListener("input", () => parseZaloTextToForm(zInput.value));
+    zaloModal.addEventListener("paste", (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const file = items[i].getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            const [meta, b64] = dataUrl.split(",");
+            const mime = (meta.match(/data:(.*?);/) || [])[1] || "image/png";
+            zaloPastedImageBase64 = { mimeType: mime, data: b64 };
+            document.getElementById("z-img-el").src = dataUrl;
+            document.getElementById("z-img-wrap").classList.add("show");
+            document.getElementById("z-img-status").textContent = "Đã dán ảnh chụp Zalo!";
+            // Nếu đã có Gemini API Key -> tự động đọc ảnh luôn
+            if (localStorage.getItem("glabim_gemini_key")) {
+              readZaloImageWithGemini();
+            }
+          };
+          reader.readAsDataURL(file);
+          break;
+        }
+      }
+    });
+
+    document.getElementById("btn-zalo-clear-img").addEventListener("click", () => {
+      zaloPastedImageBase64 = null;
+      document.getElementById("z-img-wrap").classList.remove("show");
+    });
+    document.getElementById("btn-zalo-ai").addEventListener("click", readZaloImageWithGemini);
+
+    document.getElementById("btn-add-zalo").addEventListener("click", () => {
+      const roomId = document.getElementById("z-room").value;
+      const title = document.getElementById("z-title").value.trim() || zInput.value.trim().slice(0, 140);
+      if (!title) {
+        document.getElementById("z-title").focus();
+        return;
+      }
+      const entry = office3d.roomEntries[roomId];
+      if (!entry) return;
+      const room = entry.room;
+      room.tasks = room.tasks || [];
+      room.tasks.unshift({
+        id: "t_" + Date.now(),
+        title,
+        project: document.getElementById("z-project").value,
+        stage: document.getElementById("z-stage").value,
+        category: document.getElementById("z-cat").value,
+        party: "Nội bộ CĐT",
+        assignee: room.lead || "QLTK",
+        due: document.getElementById("z-due").value || "",
+        priority: document.getElementById("z-prio").value,
+        driveUrl: document.getElementById("z-drive").value.trim(),
+        note: zInput.value.trim() && zInput.value.trim() !== title ? `Từ Zalo: ${zInput.value.trim().slice(0, 180)}` : "",
+        done: false
+      });
+
+      autoUpdateRoomStatusText(room);
+      office3d.refreshRoomPill(room.id);
+      saveData(true);
+      closeZalo();
+      office3d.setFloor(entry.floorId, false);
+      syncFloorButtons(entry.floorId);
+      office3d.selectRoom(room.id);
+      showToast(`Đã thêm việc vào phòng ${room.shortName || room.name}!`);
+    });
+
     // Modal Bảng Tổng hợp & Xuất Excel
     const summaryModal = document.getElementById("summary-modal");
     document.getElementById("btn-summary").addEventListener("click", () => {
@@ -613,6 +694,86 @@
       showToast("Đã cập nhật đầu việc thành công!");
     });
 
+    // Modal Nhập nhanh từ Zalo (Text + Ảnh chụp màn hình Ctrl+V + Gemini Vision)
+    const zaloModal = document.getElementById("zalo-modal");
+    const closeZalo = () => zaloModal.classList.remove("open");
+    document.getElementById("btn-zalo").addEventListener("click", openZaloModal);
+    document.getElementById("btn-close-zalo").addEventListener("click", closeZalo);
+    document.getElementById("btn-cancel-zalo").addEventListener("click", closeZalo);
+    zaloModal.addEventListener("click", (e) => {
+      if (e.target === zaloModal) closeZalo();
+    });
+
+    const zInput = document.getElementById("z-input");
+    zInput.addEventListener("input", () => parseZaloTextToForm(zInput.value));
+    zaloModal.addEventListener("paste", (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          const file = items[i].getAsFile();
+          if (!file) continue;
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            const [meta, b64] = dataUrl.split(",");
+            const mime = (meta.match(/data:(.*?);/) || [])[1] || "image/png";
+            zaloPastedImageBase64 = { mimeType: mime, data: b64 };
+            document.getElementById("z-img-el").src = dataUrl;
+            document.getElementById("z-img-wrap").classList.add("show");
+            document.getElementById("z-img-status").textContent = "Đã dán ảnh chụp Zalo!";
+            // Nếu đã có Gemini API Key -> tự động đọc ảnh luôn
+            if (localStorage.getItem("glabim_gemini_key")) {
+              readZaloImageWithGemini();
+            }
+          };
+          reader.readAsDataURL(file);
+          break;
+        }
+      }
+    });
+
+    document.getElementById("btn-zalo-clear-img").addEventListener("click", () => {
+      zaloPastedImageBase64 = null;
+      document.getElementById("z-img-wrap").classList.remove("show");
+    });
+    document.getElementById("btn-zalo-ai").addEventListener("click", readZaloImageWithGemini);
+
+    document.getElementById("btn-add-zalo").addEventListener("click", () => {
+      const roomId = document.getElementById("z-room").value;
+      const title = document.getElementById("z-title").value.trim() || zInput.value.trim().slice(0, 140);
+      if (!title) {
+        document.getElementById("z-title").focus();
+        return;
+      }
+      const entry = office3d.roomEntries[roomId];
+      if (!entry) return;
+      const room = entry.room;
+      room.tasks = room.tasks || [];
+      room.tasks.unshift({
+        id: "t_" + Date.now(),
+        title,
+        project: document.getElementById("z-project").value,
+        stage: document.getElementById("z-stage").value,
+        category: document.getElementById("z-cat").value,
+        party: "Nội bộ CĐT",
+        assignee: room.lead || "QLTK",
+        due: document.getElementById("z-due").value || "",
+        priority: document.getElementById("z-prio").value,
+        driveUrl: document.getElementById("z-drive").value.trim(),
+        note: zInput.value.trim() && zInput.value.trim() !== title ? `Từ Zalo: ${zInput.value.trim().slice(0, 180)}` : "",
+        done: false
+      });
+
+      autoUpdateRoomStatusText(room);
+      office3d.refreshRoomPill(room.id);
+      saveData(true);
+      closeZalo();
+      office3d.setFloor(entry.floorId, false);
+      syncFloorButtons(entry.floorId);
+      office3d.selectRoom(room.id);
+      showToast(`Đã thêm việc vào phòng ${room.shortName || room.name}!`);
+    });
+
     // Modal Bảng Tổng hợp & Xuất Excel
     const summaryModal = document.getElementById("summary-modal");
     document.getElementById("btn-summary").addEventListener("click", () => {
@@ -642,6 +803,7 @@
       document.getElementById("cfg-company").value = officeData.companyName || "";
       document.getElementById("cfg-da1").value = getProjectName("DA1");
       document.getElementById("cfg-da2").value = getProjectName("DA2");
+      document.getElementById("cfg-gemini-key").value = localStorage.getItem("glabim_gemini_key") || "";
       document.getElementById("webhook-input").value = officeData.webhookUrl || "";
       syncModal.classList.add("open");
     });
@@ -659,6 +821,9 @@
       if (comp) officeData.companyName = comp;
       if (da1 && officeData.projects[0]) officeData.projects[0].name = da1;
       if (da2 && officeData.projects[1]) officeData.projects[1].name = da2;
+      const gKey = document.getElementById("cfg-gemini-key").value.trim();
+      if (gKey) localStorage.setItem("glabim_gemini_key", gKey);
+      else localStorage.removeItem("glabim_gemini_key");
       officeData.webhookUrl = document.getElementById("webhook-input").value.trim();
 
       saveData(false);
@@ -720,6 +885,156 @@
       syncModal.classList.remove("open");
       showToast("Đã khôi phục dữ liệu mặc định");
     });
+  }
+
+  function openZaloModal() {
+    zaloPastedImageBase64 = null;
+    document.getElementById("z-img-wrap").classList.remove("show");
+    document.getElementById("z-input").value = "";
+    document.getElementById("z-title").value = "";
+    document.getElementById("z-drive").value = "";
+    document.getElementById("z-due").value = new Date().toISOString().slice(0, 10);
+    document.getElementById("z-prio").value = "normal";
+
+    // Danh sách tất cả các phòng theo tầng
+    const rSel = document.getElementById("z-room");
+    rSel.innerHTML = officeData.floors
+      .map(
+        (f) =>
+          `<optgroup label="${escapeHTML(f.shortName + " · " + f.name)}">` +
+          f.rooms.map((r) => `<option value="${escapeHTML(r.id)}">${escapeHTML(r.shortName || r.name)}</option>`).join("") +
+          `</optgroup>`
+      )
+      .join("");
+    rSel.value = "p1_qltk";
+
+    const pSel = document.getElementById("z-project");
+    pSel.innerHTML = (officeData.projects || [])
+      .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+      .join("");
+    pSel.value = "CHUNG";
+
+    document.getElementById("zalo-modal").classList.add("open");
+    setTimeout(() => document.getElementById("z-input").focus(), 60);
+  }
+
+  function parseZaloTextToForm(raw) {
+    const txt = (raw || "").trim();
+    if (!txt) return;
+    const low = txt.toLowerCase();
+
+    // 1. Tự nhận diện phòng theo tên người / bộ phận được nhắc đến
+    const roomMatchers = [
+      { id: "p3_pgd_truong", keys: ["trường", "phan trường", "anh trường"] },
+      { id: "p3_pgd_lam", keys: ["lâm", "anh lâm"] },
+      { id: "p3_chutich", keys: ["chủ tịch"] },
+      { id: "p3_giamdoc", keys: ["giám đốc", "sếp"] },
+      { id: "p2_gdban", keys: ["thành", "anh thành", "gđ ban"] },
+      { id: "p2_vpban", keys: ["nương", "chị nương"] },
+      { id: "p1_qltk", keys: ["thiên", "qltk", "quản lý thiết kế"] },
+      { id: "p1_phapche", keys: ["diệu", "chị diệu", "pháp chế"] },
+      { id: "p1_qs", keys: ["mai", "chị mai", "qs", "boq", "dự toán"] },
+      { id: "p1_ketoan", keys: ["phượng", "chị phượng", "kế toán"] },
+      { id: "p1_thuquy", keys: ["nga", "lý", "thủ quỹ"] },
+      { id: "p1_hr", keys: ["nhi", "hr", "nhân sự"] },
+      { id: "p4_thamtra", keys: ["thẩm tra"] },
+      { id: "p4_pccc", keys: ["pccc"] },
+      { id: "p4_tvtk1", keys: ["tvtk 70ts", "tư vấn 70ts"] },
+      { id: "p4_tvtk2", keys: ["tvtk cctm", "tư vấn cctm"] }
+    ];
+    for (const m of roomMatchers) {
+      if (m.keys.some((k) => low.includes(k))) {
+        document.getElementById("z-room").value = m.id;
+        break;
+      }
+    }
+
+    // 2. Nhận diện dự án
+    if (low.includes("70ts")) document.getElementById("z-project").value = "DA1";
+    else if (low.includes("cctm")) document.getElementById("z-project").value = "DA2";
+    else document.getElementById("z-project").value = "CHUNG";
+
+    // 3. Nhận diện giai đoạn & loại việc
+    if (low.includes("tkcs")) document.getElementById("z-stage").value = "TKCS";
+    else if (low.includes("tkkt")) document.getElementById("z-stage").value = "TKKT";
+    else if (low.includes("bvtc")) document.getElementById("z-stage").value = "BVTC";
+    else if (low.includes("shop")) document.getElementById("z-stage").value = "Shopdrawing";
+
+    if (low.includes("rfi")) document.getElementById("z-cat").value = "RFI";
+    else if (low.includes("pháp lý") || low.includes("pccc") || low.includes("hợp đồng")) document.getElementById("z-cat").value = "Pháp lý";
+    else if (low.includes("hồ sơ") || low.includes("bản vẽ") || low.includes(".pdf") || low.includes(".dwg")) document.getElementById("z-cat").value = "Hồ sơ trình duyệt";
+
+    // 4. Nhận diện mức độ gấp
+    if (low.includes("gấp") || low.includes("khẩn") || low.includes("ngay") || low.includes("hôm nay")) {
+      document.getElementById("z-prio").value = "high";
+    }
+
+    // 5. Nhận diện ngày (YYYY.MM.DD, YYYY-MM-DD, DD/MM/YYYY)
+    const mIso = txt.match(/(20\d{2})[.\-/](\d{1,2})[.\-/](\d{1,2})/);
+    const mVn = txt.match(/(\d{1,2})[.\-/](\d{1,2})[.\-/](20\d{2})/);
+    if (mIso) {
+      document.getElementById("z-due").value = `${mIso[1]}-${mIso[2].padStart(2, "0")}-${mIso[3].padStart(2, "0")}`;
+    } else if (mVn) {
+      document.getElementById("z-due").value = `${mVn[3]}-${mVn[2].padStart(2, "0")}-${mVn[1].padStart(2, "0")}`;
+    }
+
+    // 6. Tách tiêu đề ngắn gọn
+    const cleanTitle = txt.replace(/\s+/g, " ").trim().slice(0, 120);
+    document.getElementById("z-title").value = cleanTitle;
+  }
+
+  async function readZaloImageWithGemini() {
+    if (!zaloPastedImageBase64) return;
+    const apiKey = localStorage.getItem("glabim_gemini_key") || "";
+    if (!apiKey) {
+      showToast("Chưa có Gemini API Key! Vào nút ⚡ Dữ liệu để dán key miễn phí.");
+      return;
+    }
+    const statusEl = document.getElementById("z-img-status");
+    statusEl.textContent = "🤖 AI đang đọc ảnh chụp Zalo...";
+    try {
+      const promptText =
+        "Hãy đọc ảnh chụp tin nhắn Zalo này (gồm tên file đính kèm nếu có và nội dung giao việc/người được tag @) rồi trả về đúng 1 JSON hợp lệ không markdown dạng: " +
+        '{"title":"tóm tắt việc cần làm ngắn gọn tiếng Việt","person":"tên người được giao việc nếu có","project":"70TS hoặc CCTM hoặc CHUNG","due":"YYYY-MM-DD nếu thấy ngày hoặc rỗng","urgent":true/false,"rawText":"toàn bộ chữ đọc được"}';
+
+      const resp = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [
+              {
+                parts: [
+                  { text: promptText },
+                  { inline_data: { mime_type: zaloPastedImageBase64.mimeType, data: zaloPastedImageBase64.data } }
+                ]
+              }
+            ]
+          })
+        }
+      );
+      const data = await resp.json();
+      const outText =
+        data && data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts[0]
+          ? data.candidates[0].content.parts[0].text
+          : "";
+      const jsonMatch = outText.match(/\{[\s\S]*\}/);
+      if (!jsonMatch) throw new Error("Không đọc được JSON từ AI");
+      const parsed = JSON.parse(jsonMatch[0]);
+
+      const combined = `${parsed.person || ""} ${parsed.title || ""} ${parsed.rawText || ""}`;
+      document.getElementById("z-input").value = parsed.rawText || parsed.title || "";
+      parseZaloTextToForm(combined);
+      if (parsed.title) document.getElementById("z-title").value = parsed.title;
+      if (parsed.due && /^\d{4}-\d{2}-\d{2}$/.test(parsed.due)) document.getElementById("z-due").value = parsed.due;
+      if (parsed.urgent) document.getElementById("z-prio").value = "high";
+      statusEl.textContent = "✅ AI đã đọc xong & tự chọn phòng!";
+      showToast("AI đã đọc xong ảnh chụp Zalo!");
+    } catch (err) {
+      statusEl.textContent = "⚠️ Không đọc được ảnh (kiểm tra lại Gemini API Key)";
+      showToast("Lỗi đọc ảnh AI — bạn kiểm tra lại Gemini API Key trong ⚡ Dữ liệu");
+    }
   }
 
   function normalizeDateInput(val) {
