@@ -1259,6 +1259,57 @@ body.dark .speech-bubble {
   #floor-chat-widget { bottom: 132px; left: 8px; width: calc(100vw - 16px); max-width: 340px; }
 }
 
+/* Banner thông báo nổi toàn công ty khi có người mở kèo Order nước */
+#cafe-invite-banner {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-14px);
+  z-index: 42;
+  background: linear-gradient(135deg, #0f172a 0%, #1d4ed8 100%);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 14px;
+  padding: 8px 12px 8px 14px;
+  box-shadow: 0 12px 30px rgba(37, 99, 235, 0.35);
+  display: none;
+  align-items: center;
+  gap: 12px;
+  max-width: calc(100vw - 24px);
+  animation: pop-invite 0.28s ease forwards;
+}
+#cafe-invite-banner.show { display: flex; }
+@keyframes pop-invite {
+  from { opacity: 0; transform: translateX(-50%) translateY(-16px) scale(0.96); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+}
+.invite-btn {
+  border: none;
+  background: #facc15;
+  color: #0f172a;
+  font-weight: 800;
+  font-size: 11.5px;
+  padding: 6px 11px;
+  border-radius: 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.invite-btn:hover { filter: brightness(1.06); }
+.invite-close {
+  border: none;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 14px;
+  line-height: 1;
+}
+@media (max-width: 768px) {
+  #cafe-invite-banner { top: 118px; padding: 7px 10px; gap: 8px; }
+}
+
 /* Toast */
 #toast {
   position: fixed;

@@ -129,6 +129,7 @@
           renderCafeMenuUI();
           renderCafeOrders();
         }
+        renderCafeInviteBanner();
         if (document.getElementById("summary-modal").classList.contains("open")) {
           renderSummaryTable();
           renderHistoryTable();
@@ -893,12 +894,56 @@
 
     document.getElementById("btn-cafe-clear").addEventListener("click", () => {
       ensureCafeData();
-      if (!officeData.cafe.orders.length) return;
+      if (!officeData.cafe.orders.length && !officeData.cafe.activeInvite) return;
       if (!confirm("Xóa danh sách nước hiện tại để mở kèo nước mới?")) return;
       officeData.cafe.orders = [];
+      officeData.cafe.activeInvite = null;
       saveData(false);
       renderCafeOrders();
+      renderCafeInviteBanner();
       showToast("Đã mở kèo nước uống mới!");
+    });
+
+    document.getElementById("btn-cafe-invite").addEventListener("click", async () => {
+      ensureCafeData();
+      const host =
+        window.CloudSync && window.CloudSync.user
+          ? window.CloudSync.getProfile().displayName.replace(" (Admin)", "")
+          : document.getElementById("cafe-person").value || "Thiên";
+      const note = prompt("Nhập lời mời ngắn (VD: Tiệm Trà Bebe, chốt đơn lúc 14h30 nhé!):", "Mọi người vào chọn món uống chiều nay nhé!");
+      if (note === null) return;
+      const inviteId = "inv_" + Date.now();
+      officeData.cafe.activeInvite = {
+        id: inviteId,
+        host,
+        note: note.trim() || "Mọi người vào chọn món uống nhé!",
+        createdAt: new Date().toISOString()
+      };
+      // Tự đánh dấu đã thấy trên máy chủ xị (máy người khác sẽ tự hiện banner nổi!)
+      localStorage.setItem("glabim_dismissed_invite", inviteId);
+      saveData(false);
+      office3d.triggerCafeSpeech(host, `📢 ${officeData.cafe.activeInvite.note}`);
+      if (window.CloudSync && window.CloudSync.isReady && window.CloudSync.user) {
+        await window.CloudSync.sendChatMessage(host, `[F1] 📢 MỞ KÈO NƯỚC UỐNG: ${officeData.cafe.activeInvite.note} (Bấm ☕ để chọn món!)`);
+      }
+      showToast("📢 Đã phát thông báo mời chọn món tới toàn bộ mọi người!");
+    });
+
+    document.getElementById("btn-join-cafe").addEventListener("click", () => {
+      ensureCafeData();
+      if (officeData.cafe.activeInvite) {
+        localStorage.setItem("glabim_dismissed_invite", officeData.cafe.activeInvite.id);
+      }
+      document.getElementById("cafe-invite-banner").classList.remove("show");
+      openCafeModal("order");
+    });
+
+    document.getElementById("btn-dismiss-invite").addEventListener("click", () => {
+      ensureCafeData();
+      if (officeData.cafe.activeInvite) {
+        localStorage.setItem("glabim_dismissed_invite", officeData.cafe.activeInvite.id);
+      }
+      document.getElementById("cafe-invite-banner").classList.remove("show");
     });
 
     document.getElementById("btn-cafe-copy").addEventListener("click", copyCafeBillToZalo);
@@ -1427,6 +1472,21 @@
       label.textContent = "⚠️ Lỗi AI đọc Menu: " + (err.message || "").slice(0, 80);
       showToast("Lỗi AI đọc Menu: " + (err.message || ""));
     }
+  }
+
+  function renderCafeInviteBanner() {
+    ensureCafeData();
+    const banner = document.getElementById("cafe-invite-banner");
+    if (!banner) return;
+    const inv = officeData.cafe.activeInvite;
+    const dismissed = localStorage.getItem("glabim_dismissed_invite") || "";
+    if (!inv || inv.id === dismissed) {
+      banner.classList.remove("show");
+      return;
+    }
+    document.getElementById("cafe-invite-title").textContent = `${inv.host} vừa mở kèo đặt nước uống!`;
+    document.getElementById("cafe-invite-sub").textContent = inv.note || "Bấm vào chọn món ngay nhé!";
+    banner.classList.add("show");
   }
 
   function renderCafeOrders() {
