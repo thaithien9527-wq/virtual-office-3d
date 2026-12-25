@@ -28,6 +28,7 @@
       syncFloorButtons(office3d.activeFloor);
       renderDrawer(room, floorId);
       drawer.classList.add("open");
+      office3d.setDrawerOpen(true);
     }
   });
 
@@ -412,6 +413,7 @@
   function closeDrawer() {
     drawer.classList.remove("open");
     currentRoomRef = null;
+    office3d.setDrawerOpen(false);
   }
 
   function bindEvents() {
@@ -842,54 +844,114 @@
   }
 
   function exportSummaryCSV() {
+    // Xuất báo cáo Excel (.xls) có định dạng chuyên nghiệp: tiêu đề, màu sắc, kẻ khung, độ rộng cột & link bấm được
     const rows = getFilteredSummaryRows();
-    const headers = [
-      "Tầng",
-      "Phòng / Bộ phận",
-      "Dự án",
-      "Giai đoạn",
-      "Phân loại",
-      "Nội dung đầu việc",
-      "Người phụ trách",
-      "Đơn vị liên quan",
-      "Hạn chót",
-      "Mức độ",
-      "Trạng thái",
-      "Ghi chú",
-      "Link Hồ sơ"
-    ];
-    const esc = (v) => `"${String(v || "").replace(/"/g, '""')}"`;
-    const lines = [headers.map(esc).join(",")];
-    rows.forEach(({ floor, room, task, overdue }) => {
-      lines.push(
-        [
-          floor.shortName,
-          room.name,
-          getProjectName(task.project),
-          task.stage || "",
-          task.category || "",
-          task.title || "",
-          task.assignee || room.lead || "",
-          task.party || "",
-          formatDateVN(task.due),
-          task.priority === "high" ? "Gấp" : "Bình thường",
-          task.done ? "Hoàn thành" : overdue ? "Quá hạn" : "Đang xử lý",
-          task.note || "",
-          task.driveUrl || ""
-        ]
-          .map(esc)
-          .join(",")
-      );
-    });
-    const csv = "\uFEFF" + lines.join("\r\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const projVal = document.getElementById("sum-proj").value;
+    const projLabel = projVal === "ALL" ? "Tất cả dự án (70TS & CCTM & DV)" : getProjectName(projVal);
+    const todayStr = formatDateVN(new Date().toISOString().slice(0, 10));
+    const openCnt = rows.filter((x) => !x.task.done).length;
+    const doneCnt = rows.filter((x) => x.task.done).length;
+    const alertCnt = rows.filter((x) => !x.task.done && (x.task.priority === "high" || x.overdue)).length;
+
+    const bodyRows = rows
+      .map(({ floor, room, task, overdue }, idx) => {
+        const bgRow = idx % 2 === 1 ? "#F8FAFC" : "#FFFFFF";
+        const stBg = task.done ? "#DCFCE7" : overdue ? "#FEE2E2" : task.priority === "high" ? "#FEF3C7" : "#EFF6FF";
+        const stCol = task.done ? "#166534" : overdue ? "#B91C1C" : task.priority === "high" ? "#B45309" : "#1D4ED8";
+        const stText = task.done ? "Hoàn thành" : overdue ? "Quá hạn" : "Đang xử lý";
+        const prioCol = task.priority === "high" && !task.done ? "#DC2626" : "#334155";
+        const prioText = task.priority === "high" ? "Gấp" : "Bình thường";
+        const linkCell =
+          task.driveUrl && /^https?:\/\//i.test(task.driveUrl)
+            ? `<a href="${escapeHTML(task.driveUrl)}" style="color:#2563EB;text-decoration:underline;font-weight:bold">Mở hồ sơ</a>`
+            : "—";
+
+        return `
+          <tr style="background:${bgRow}">
+            <td style="text-align:center">${idx + 1}</td>
+            <td style="text-align:center;font-weight:bold">${escapeHTML(floor.shortName)}</td>
+            <td>${escapeHTML(room.name)}</td>
+            <td style="text-align:center;font-weight:bold;color:#1E3A8A">${escapeHTML(getProjectName(task.project))}</td>
+            <td style="text-align:center">${escapeHTML(task.stage || "")}</td>
+            <td style="text-align:center">${escapeHTML(task.category || "")}</td>
+            <td style="font-weight:bold;color:#0F172A">${escapeHTML(task.title || "")}</td>
+            <td>${escapeHTML(task.assignee || room.lead || "")}</td>
+            <td>${escapeHTML(task.party || "")}</td>
+            <td style="text-align:center;mso-number-format:'\\@'">${escapeHTML(formatDateVN(task.due))}</td>
+            <td style="text-align:center;font-weight:bold;color:${prioCol}">${prioText}</td>
+            <td style="text-align:center;font-weight:bold;background:${stBg};color:${stCol}">${stText}</td>
+            <td>${escapeHTML(task.note || "")}</td>
+            <td style="text-align:center">${linkCell}</td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office"
+            xmlns:x="urn:schemas-microsoft-com:office:excel"
+            xmlns="http://www.w3.org/TR/REC-html40">
+      <head>
+        <meta charset="UTF-8" />
+        <style>
+          body { font-family: "Segoe UI", Arial, sans-serif; font-size: 11pt; }
+          table { border-collapse: collapse; width: 100%; }
+          th, td { border: 0.5pt solid #CBD5E1; padding: 6px 8px; vertical-align: middle; white-space: normal; word-wrap: break-word; }
+          .title-row td { border: none; font-size: 15pt; font-weight: bold; color: #0F172A; text-align: center; padding: 10px 4px 4px; }
+          .sub-row td { border: none; font-size: 10.5pt; color: #475569; text-align: center; padding: 2px 4px 10px; }
+          .hdr th { background: #1E293B; color: #FFFFFF; font-weight: bold; text-align: center; height: 28pt; font-size: 10.5pt; }
+        </style>
+      </head>
+      <body>
+        <table>
+          <colgroup>
+            <col width="45" />
+            <col width="72" />
+            <col width="195" />
+            <col width="130" />
+            <col width="80" />
+            <col width="125" />
+            <col width="310" />
+            <col width="115" />
+            <col width="120" />
+            <col width="95" />
+            <col width="95" />
+            <col width="105" />
+            <col width="210" />
+            <col width="95" />
+          </colgroup>
+          <tr class="title-row"><td colspan="14">BÁO CÁO TỔNG HỢP ĐẦU VIỆC &amp; RFI QUẢN LÝ THIẾT KẾ</td></tr>
+          <tr class="sub-row"><td colspan="14">Phạm vi: ${escapeHTML(projLabel)} &nbsp;|&nbsp; Ngày xuất: ${todayStr} &nbsp;|&nbsp; Tổng: ${rows.length} việc (Đang mở: ${openCnt} · Gấp/Quá hạn: ${alertCnt} · Hoàn thành: ${doneCnt})</td></tr>
+          <tr class="hdr">
+            <th>STT</th>
+            <th>Tầng</th>
+            <th>Phòng / Bộ phận</th>
+            <th>Dự án</th>
+            <th>Giai đoạn</th>
+            <th>Phân loại</th>
+            <th>Nội dung đầu việc / RFI</th>
+            <th>Phụ trách</th>
+            <th>Đơn vị liên quan</th>
+            <th>Hạn chót</th>
+            <th>Mức độ</th>
+            <th>Trạng thái</th>
+            <th>Ghi chú tiến độ</th>
+            <th>Link Hồ sơ</th>
+          </tr>
+          ${bodyRows}
+        </table>
+      </body>
+      </html>
+    `;
+
+    const blob = new Blob(["\uFEFF" + html], { type: "application/vnd.ms-excel;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `BaoCao_QLTK_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `BaoCao_QLTK_${new Date().toISOString().slice(0, 10)}.xls`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("Đã xuất file báo cáo Excel (.csv)!");
+    showToast("Đã xuất file Báo cáo Excel (.xls) chuẩn đẹp!");
   }
 
   function applyPillsMode(mode) {

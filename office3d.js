@@ -23,6 +23,8 @@ class VirtualOffice3D {
     // Camera transition state
     this.camAnim = null;
     this.isoAngleIndex = 0; // 0, 1, 2, 3 (xoay 90 độ)
+    this.drawerOffsetTarget = 0;
+    this.drawerOffsetCurrent = 0;
 
     this._initScene();
     this._initLights();
@@ -1418,6 +1420,31 @@ class VirtualOffice3D {
     return this.frustumSize;
   }
 
+  setDrawerOpen(isOpen) {
+    // Trên desktop (>768px), khi mở bảng bên phải (380px + 16px), tự động dịch tâm 3D vào chính giữa vùng trống bên trái
+    const w = this.canvas.clientWidth || window.innerWidth;
+    if (w <= 768) {
+      this.drawerOffsetTarget = 0;
+      return;
+    }
+    this.drawerOffsetTarget = isOpen ? 198 : 0;
+    const isAll = this.activeFloor === "all";
+    const nFloors = this.data ? this.data.floors.length : 4;
+    const baseZoom = isAll ? (nFloors >= 4 ? 0.54 : 0.64) : 0.96;
+    const targetZoom = isOpen ? baseZoom * 0.86 : baseZoom;
+    this._animateCameraTo(null, null, targetZoom);
+  }
+
+  _applyViewOffset() {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+    if (Math.abs(this.drawerOffsetCurrent) > 0.25 && w > 768) {
+      this.camera.setViewOffset(w, h, this.drawerOffsetCurrent, 0, w, h);
+    } else {
+      this.camera.clearViewOffset();
+    }
+  }
+
   _onResize() {
     const w = this.canvas.clientWidth || window.innerWidth;
     const h = this.canvas.clientHeight || window.innerHeight;
@@ -1428,6 +1455,11 @@ class VirtualOffice3D {
     this.camera.right = (effFrustum * aspect) / 2;
     this.camera.top = effFrustum / 2;
     this.camera.bottom = -effFrustum / 2;
+    if (w <= 768) {
+      this.drawerOffsetTarget = 0;
+      this.drawerOffsetCurrent = 0;
+    }
+    this._applyViewOffset();
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
   }
@@ -1477,6 +1509,15 @@ class VirtualOffice3D {
       this.camera.zoom = this.camAnim.fromZoom + (this.camAnim.toZoom - this.camAnim.fromZoom) * ease;
       this.camera.updateProjectionMatrix();
       if (p >= 1) this.camAnim = null;
+    }
+
+    // Trượt mượt tâm 3D khi mở/đóng bảng bên phải
+    if (Math.abs(this.drawerOffsetCurrent - this.drawerOffsetTarget) > 0.2) {
+      this.drawerOffsetCurrent += (this.drawerOffsetTarget - this.drawerOffsetCurrent) * 0.16;
+      if (Math.abs(this.drawerOffsetCurrent - this.drawerOffsetTarget) <= 0.25) {
+        this.drawerOffsetCurrent = this.drawerOffsetTarget;
+      }
+      this._applyViewOffset();
     }
 
     // Hoạt ảnh nhẹ cho nhân sự và vòng AI
