@@ -174,7 +174,11 @@
       </div>
 
       <div style="display:flex;flex-direction:column;gap:9px">
-        <textarea id="z-input" class="zalo-paste-area" placeholder="Dán tin nhắn Zalo vào đây (VD: @Phan Trường em xem đại diện dự nhé - Thư mời 2026.12.25)... hoặc bấm Ctrl+V để dán ảnh chụp màn hình Zalo!"></textarea>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button id="btn-zalo-capture" class="btn-primary" style="flex:1;padding:8px 10px">📸 Chụp trực tiếp cửa sổ Zalo</button>
+          <span style="font-size:11px;color:var(--text-muted)">hoặc Ctrl+V ảnh / dán chữ bên dưới</span>
+        </div>
+        <textarea id="z-input" class="zalo-paste-area" placeholder="Dán tin nhắn Zalo vào đây (VD: @Phan Trường em xem đại diện dự nhé - Thư mời 2026.12.25)... hoặc bấm nút 📸 Chụp trực tiếp cửa sổ Zalo ở trên!"></textarea>
 
         <div id="z-img-wrap" class="zalo-img-preview">
           <img id="z-img-el" alt="Ảnh chụp Zalo" />

@@ -584,6 +584,7 @@
       document.getElementById("z-img-wrap").classList.remove("show");
     });
     document.getElementById("btn-zalo-ai").addEventListener("click", readZaloImageWithGemini);
+    document.getElementById("btn-zalo-capture").addEventListener("click", captureZaloWindow);
 
     document.getElementById("btn-add-zalo").addEventListener("click", () => {
       const roomId = document.getElementById("z-room").value;
@@ -737,6 +738,7 @@
       document.getElementById("z-img-wrap").classList.remove("show");
     });
     document.getElementById("btn-zalo-ai").addEventListener("click", readZaloImageWithGemini);
+    document.getElementById("btn-zalo-capture").addEventListener("click", captureZaloWindow);
 
     document.getElementById("btn-add-zalo").addEventListener("click", () => {
       const roomId = document.getElementById("z-room").value;
@@ -981,6 +983,54 @@
     // 6. Tách tiêu đề ngắn gọn
     const cleanTitle = txt.replace(/\s+/g, " ").trim().slice(0, 120);
     document.getElementById("z-title").value = cleanTitle;
+  }
+
+  async function captureZaloWindow() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+      showToast("Trình duyệt này chưa hỗ trợ chụp cửa sổ trực tiếp — bạn dùng Win+Shift+S rồi Ctrl+V nhé!");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getDisplayMedia({
+        video: { cursor: "never" },
+        audio: false
+      });
+      const video = document.createElement("video");
+      video.srcObject = stream;
+      video.muted = true;
+      await video.play();
+      // Đợi 1 nhịp nhỏ cho khung hình đầu tiên render nét hoàn toàn
+      await new Promise((res) => setTimeout(res, 180));
+
+      const vw = video.videoWidth || 1280;
+      const vh = video.videoHeight || 720;
+      const maxW = 1600;
+      const scale = vw > maxW ? maxW / vw : 1;
+      const c = document.createElement("canvas");
+      c.width = Math.round(vw * scale);
+      c.height = Math.round(vh * scale);
+      c.getContext("2d").drawImage(video, 0, 0, c.width, c.height);
+
+      // Ngắt chia sẻ màn hình ngay lập tức sau khi đã chụp xong 1 khung hình
+      stream.getTracks().forEach((t) => t.stop());
+
+      const dataUrl = c.toDataURL("image/png");
+      const [, b64] = dataUrl.split(",");
+      zaloPastedImageBase64 = { mimeType: "image/png", data: b64 };
+      document.getElementById("z-img-el").src = dataUrl;
+      document.getElementById("z-img-wrap").classList.add("show");
+      document.getElementById("z-img-status").textContent = "📸 Đã chụp cửa sổ Zalo!";
+
+      if (localStorage.getItem("glabim_gemini_key")) {
+        readZaloImageWithGemini();
+      } else {
+        showToast("Đã chụp xong! Dán Gemini API Key trong ⚡ Dữ liệu để AI tự đọc chữ.");
+      }
+    } catch (err) {
+      if (err && err.name !== "NotAllowedError") {
+        showToast("Không chụp được cửa sổ: " + err.message);
+      }
+    }
   }
 
   async function readZaloImageWithGemini() {
