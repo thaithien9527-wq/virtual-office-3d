@@ -411,17 +411,39 @@
     });
   }
 
+  function hasRoomEditPermission(roomId) {
+    if (!window.CloudSync || !window.CloudSync.user) return true;
+    return window.CloudSync.canEditRoom(roomId);
+  }
+
+  function hasRoomAddPermission(roomId) {
+    if (!window.CloudSync || !window.CloudSync.user) return true;
+    return window.CloudSync.canEditRoom(roomId) || window.CloudSync.canAssignTask();
+  }
+
   function renderDrawer(room, floorId) {
     const floor = officeData.floors.find((f) => f.id === floorId);
+    const canEdit = hasRoomEditPermission(room.id);
+    const canAdd = hasRoomAddPermission(room.id);
+
     document.getElementById("d-room-name").textContent = room.name;
     document.getElementById("d-room-meta").textContent =
-      `${floor ? floor.shortName + " · " + floor.name : ""} · Phụ trách: ${room.lead || "Chưa gán"}`;
+      `${floor ? floor.shortName + " · " + floor.name : ""} · Phụ trách: ${room.lead || "Chưa gán"}${
+        !canEdit ? " · 🔒 Chỉ xem" : ""
+      }`;
 
     document.querySelectorAll(".st-chip").forEach((chip) => {
       chip.classList.toggle("on", chip.dataset.status === (room.status || "active"));
+      chip.disabled = !canEdit;
+      chip.style.opacity = canEdit ? "1" : "0.55";
     });
 
-    document.getElementById("d-status-text").value = room.statusText || "";
+    const stInp = document.getElementById("d-status-text");
+    stInp.value = room.statusText || "";
+    stInp.disabled = !canEdit;
+
+    const addBox = document.querySelector(".add-task-box");
+    if (addBox) addBox.style.display = canAdd ? "flex" : "none";
 
     // Điền sẵn người phụ trách & ngày mặc định vào form thêm việc
     const assigneeEl = document.getElementById("new-task-assignee");
@@ -478,6 +500,9 @@
       return;
     }
 
+    const canEdit = hasRoomEditPermission(room.id);
+    const isAdmin = !window.CloudSync || !window.CloudSync.user || window.CloudSync.getProfile().role === "admin";
+
     listEl.innerHTML = tasks
       .map((t) => {
         const projClass = t.project === "DA1" ? "da1" : t.project === "DA2" ? "da2" : "";
@@ -490,7 +515,7 @@
 
         return `
       <div class="task-item ${t.done ? "done" : ""}" data-task-id="${escapeHTML(t.id)}">
-        <input type="checkbox" class="task-cb" ${t.done ? "checked" : ""} />
+        <input type="checkbox" class="task-cb" ${t.done ? "checked" : ""} ${canEdit ? "" : "disabled"} />
         <div class="task-main">
           <div class="task-title">${escapeHTML(t.title)}</div>
           <div class="task-meta">
@@ -511,8 +536,8 @@
           ${t.note ? `<div class="task-note">📝 ${escapeHTML(t.note)}</div>` : ""}
         </div>
         <div class="task-actions">
-          <button class="task-edit" title="Sửa đầu việc / Dán link Google Drive">✏️</button>
-          <button class="task-del" title="Xóa đầu việc">&times;</button>
+          ${canEdit ? `<button class="task-edit" title="Sửa đầu việc / Dán link Google Drive">✏️</button>` : ""}
+          ${isAdmin ? `<button class="task-del" title="Xóa đầu việc">&times;</button>` : ""}
         </div>
       </div>
     `;
@@ -521,35 +546,44 @@
 
     listEl.querySelectorAll(".task-item").forEach((itemEl) => {
       const tid = itemEl.dataset.taskId;
-      itemEl.querySelector(".task-cb").addEventListener("change", (e) => {
-        const task = room.tasks.find((x) => x.id === tid);
-        if (!task) return;
-        task.done = e.target.checked;
-        task.completedAt = task.done ? new Date().toISOString() : "";
-        recordHistory(task.done ? "done" : "reopen", currentRoomRef.floorId, room, task);
-        autoUpdateRoomStatusText(room);
-        office3d.refreshRoomPill(room.id);
-        renderDrawer(room, currentRoomRef.floorId);
-        saveData(true);
-        showToast(task.done ? "Đã hoàn thành & lưu lịch sử truy vết!" : "Đã mở lại đầu việc");
-      });
+      const cb = itemEl.querySelector(".task-cb");
+      if (cb && canEdit) {
+        cb.addEventListener("change", (e) => {
+          const task = room.tasks.find((x) => x.id === tid);
+          if (!task) return;
+          task.done = e.target.checked;
+          task.completedAt = task.done ? new Date().toISOString() : "";
+          recordHistory(task.done ? "done" : "reopen", currentRoomRef.floorId, room, task);
+          autoUpdateRoomStatusText(room);
+          office3d.refreshRoomPill(room.id);
+          renderDrawer(room, currentRoomRef.floorId);
+          saveData(true);
+          showToast(task.done ? "Đã hoàn thành & lưu lịch sử truy vết!" : "Đã mở lại đầu việc");
+        });
+      }
 
-      itemEl.querySelector(".task-edit").addEventListener("click", () => {
-        const task = room.tasks.find((x) => x.id === tid);
-        if (!task) return;
-        openEditModal(room, currentRoomRef.floorId, task);
-      });
+      const editBtn = itemEl.querySelector(".task-edit");
+      if (editBtn) {
+        editBtn.addEventListener("click", () => {
+          const task = room.tasks.find((x) => x.id === tid);
+          if (!task) return;
+          openEditModal(room, currentRoomRef.floorId, task);
+        });
+      }
 
-      itemEl.querySelector(".task-del").addEventListener("click", () => {
-        const deleted = room.tasks.find((x) => x.id === tid);
-        if (deleted) recordHistory("del", currentRoomRef.floorId, room, deleted);
-        room.tasks = room.tasks.filter((x) => x.id !== tid);
-        autoUpdateRoomStatusText(room);
-        office3d.refreshRoomPill(room.id);
-        renderDrawer(room, currentRoomRef.floorId);
-        saveData(true);
-        showToast("Đã xóa đầu việc (vẫn lưu vết trong Lịch sử)");
-      });
+      const delBtn = itemEl.querySelector(".task-del");
+      if (delBtn) {
+        delBtn.addEventListener("click", () => {
+          const deleted = room.tasks.find((x) => x.id === tid);
+          if (deleted) recordHistory("del", currentRoomRef.floorId, room, deleted);
+          room.tasks = room.tasks.filter((x) => x.id !== tid);
+          autoUpdateRoomStatusText(room);
+          office3d.refreshRoomPill(room.id);
+          renderDrawer(room, currentRoomRef.floorId);
+          saveData(true);
+          showToast("Đã xóa đầu việc (vẫn lưu vết trong Lịch sử)");
+        });
+      }
     });
   }
 
@@ -623,6 +657,8 @@
 
       const room = currentRoomRef.room;
       room.tasks = room.tasks || [];
+      const curProf = window.CloudSync && window.CloudSync.user ? window.CloudSync.getProfile() : null;
+      const autoAssigner = curProf && curProf.role === "leader" ? curProf.displayName : "";
       const newTask = {
         id: "t_" + Date.now(),
         title,
@@ -631,6 +667,7 @@
         category: document.getElementById("new-task-cat").value,
         party: document.getElementById("new-task-party").value,
         assignee: document.getElementById("new-task-assignee").value.trim() || room.lead || "QLTK",
+        assigner: autoAssigner,
         due: document.getElementById("new-task-due").value || "",
         driveUrl: document.getElementById("new-task-drive").value.trim(),
         priority: document.getElementById("new-task-prio").value,
@@ -1114,8 +1151,19 @@
     ensureCafeData();
     const staffNames = getAllStaffNames();
     const opts = staffNames.map((n) => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
-    document.getElementById("cafe-person").innerHTML = opts;
-    document.getElementById("chat-sender").innerHTML = opts;
+    const pSel = document.getElementById("cafe-person");
+    const cSel = document.getElementById("chat-sender");
+    pSel.innerHTML = opts;
+    cSel.innerHTML = opts;
+    // Tự chọn đúng tên người đang đăng nhập
+    if (window.CloudSync && window.CloudSync.user) {
+      const me = window.CloudSync.getProfile().displayName.replace(" (Admin)", "").toLowerCase();
+      const matched = staffNames.find((n) => n.toLowerCase().includes(me) || me.includes(n.toLowerCase()));
+      if (matched) {
+        pSel.value = matched;
+        cSel.value = matched;
+      }
+    }
     document.getElementById("cafe-ship").value = officeData.cafe.ship || 0;
     document.getElementById("cafe-discount").value = officeData.cafe.discount || 0;
 

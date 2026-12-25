@@ -59,12 +59,63 @@
       location.reload();
     },
 
-    getDisplayName() {
-      if (!currentUser) return "";
+    getProfile() {
+      if (!currentUser) {
+        return { role: "guest", displayName: "", roomId: null, floorId: 1 };
+      }
+      const email = (currentUser.email || "").toLowerCase();
+      const prefix = email.split("@")[0];
       const meta = currentUser.user_metadata || {};
-      if (meta.full_name) return meta.full_name;
-      if (meta.name) return meta.name;
-      return (currentUser.email || "").split("@")[0];
+
+      // Bảng ánh xạ tài khoản -> Tên hiển thị, Quyền (admin | leader | staff) & Phòng phụ trách
+      const rules = [
+        { keys: ["thaithien9527", "thien"], role: "admin", displayName: "Thiên (Admin)", roomId: "p1_qltk", floorId: 1 },
+        { keys: ["hoannq", "hoan", "giamdoc"], role: "leader", displayName: "Giám đốc · Anh Hoàn", roomId: "p3_giamdoc", floorId: 3 },
+        { keys: ["chutich"], role: "leader", displayName: "Chủ tịch", roomId: "p3_chutich", floorId: 3 },
+        { keys: ["lam"], role: "leader", displayName: "PGĐ · Anh Lâm", roomId: "p3_pgd_lam", floorId: 3 },
+        { keys: ["truong"], role: "leader", displayName: "PGĐ · Anh Trường", roomId: "p3_pgd_truong", floorId: 3 },
+        { keys: ["dieu"], role: "staff", displayName: "Chị Diệu", roomId: "p1_phapche", floorId: 1 },
+        { keys: ["mai"], role: "staff", displayName: "Chị Mai", roomId: "p1_qs", floorId: 1 },
+        { keys: ["phuong"], role: "staff", displayName: "Chị Phượng", roomId: "p1_ketoan", floorId: 1 },
+        { keys: ["nga"], role: "staff", displayName: "Nga", roomId: "p1_thuquy", floorId: 1 },
+        { keys: ["ly"], role: "staff", displayName: "Lý", roomId: "p1_thuquy", floorId: 1 },
+        { keys: ["nhi"], role: "staff", displayName: "Nhi", roomId: "p1_hr", floorId: 1 },
+        { keys: ["thanh"], role: "staff", displayName: "Anh Thành", roomId: "p2_gdban", floorId: 2 },
+        { keys: ["nuong"], role: "staff", displayName: "Chị Nương", roomId: "p2_vpban", floorId: 2 }
+      ];
+
+      for (const r of rules) {
+        if (r.keys.some((k) => prefix === k || prefix.startsWith(k))) {
+          return {
+            role: meta.role || r.role,
+            displayName: meta.full_name || r.displayName,
+            roomId: meta.roomId || r.roomId,
+            floorId: r.floorId
+          };
+        }
+      }
+      return {
+        role: meta.role || "staff",
+        displayName: meta.full_name || prefix,
+        roomId: meta.roomId || null,
+        floorId: 1
+      };
+    },
+
+    canEditRoom(roomId) {
+      const p = this.getProfile();
+      if (p.role === "admin") return true;
+      if (p.role === "staff" && p.roomId && p.roomId === roomId) return true;
+      return false;
+    },
+
+    canAssignTask() {
+      const p = this.getProfile();
+      return p.role === "admin" || p.role === "leader";
+    },
+
+    getDisplayName() {
+      return this.getProfile().displayName;
     },
 
     _showLogin(show) {
