@@ -1287,14 +1287,14 @@
       // Nén nhẹ ảnh Menu để lưu localStorage không bị nặng
       const img = new Image();
       img.onload = () => {
-        const maxW = 1000;
+        const maxW = 1400;
         const scale = img.width > maxW ? maxW / img.width : 1;
         const c = document.createElement("canvas");
         c.width = Math.round(img.width * scale);
         c.height = Math.round(img.height * scale);
         c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
         ensureCafeData();
-        officeData.cafe.menuImage = c.toDataURL("image/jpeg", 0.78);
+        officeData.cafe.menuImage = c.toDataURL("image/jpeg", 0.85);
         saveData(false);
         renderCafeMenuUI();
         showToast("Đã gắn ảnh Menu quán! Bấm vào ảnh để phóng to hoặc bấm AI đọc Menu.");
@@ -1353,56 +1353,78 @@
     label.textContent = "🤖 AI đang đọc danh sách món & giá từ ảnh Menu...";
     try {
       const [, b64] = officeData.cafe.menuImage.split(",");
-      let modelName = "gemini-flash-latest";
+      let modelNames = ["gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-3-flash-preview"];
       try {
         const lr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
         if (lr.ok) {
           const lj = await lr.json();
-          const fl = (lj.models || [])
+          const avail = (lj.models || [])
             .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
             .map((m) => (m.name || "").replace(/^models\//, ""))
-            .filter((n) => n.includes("flash") && !n.includes("tts") && !n.includes("audio"))
-            .sort()
-            .reverse();
-          if (fl.length) modelName = fl[0];
+            .filter((n) => n && !n.includes("embedding") && !n.includes("imagen") && !n.includes("veo"));
+          const fl = avail.filter((n) => n.includes("flash") && !n.includes("tts") && !n.includes("audio")).sort().reverse();
+          if (fl.length) modelNames = [...new Set([...fl.slice(0, 4), ...avail.slice(0, 2)])];
         }
       } catch (_) {}
 
-      const resp = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contents: [
+      const payload = {
+        contents: [
+          {
+            role: "user",
+            parts: [
               {
-                role: "user",
-                parts: [
-                  {
-                    text: 'Hãy đọc tối đa 12 món nước tiêu biểu và giá tiền (VNĐ, số nguyên) từ ảnh Menu quán này. Trả về đúng 1 mảng JSON không markdown dạng: [{"name":"Tên món","price":35000}]'
-                  },
-                  { inlineData: { mimeType: "image/jpeg", data: b64 } }
-                ]
-              }
+                text: 'Hãy đọc tối đa 15 món nước tiêu biểu và giá tiền (VNĐ, số nguyên, VD: 29k -> 29000, 35 -> 35000) từ ảnh Menu quán này. Chỉ trả về đúng 1 mảng JSON hợp lệ không markdown dạng: [{"name":"Tên món","price":35000}]'
+              },
+              { inlineData: { mimeType: "image/jpeg", data: b64 } }
             ]
-          })
+          }
+        ]
+      };
+
+      let data = null;
+      let lastErr = "";
+      for (const mName of modelNames) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${mName}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(payload)
+            }
+          );
+          const json = await resp.json();
+          if (resp.ok && json && json.candidates && json.candidates[0]) {
+            data = json;
+            break;
+          }
+          lastErr = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
+        } catch (e) {
+          lastErr = e.message || "Network error";
         }
-      );
-      const data = await resp.json();
+      }
+      if (!data) throw new Error(lastErr || "AI không phản hồi");
+
       const txt =
-        data && data.candidates && data.candidates[0] && data.candidates[0].content.parts[0]
+        data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0]
           ? data.candidates[0].content.parts[0].text
           : "";
       const match = txt.match(/\[[\s\S]*\]/);
-      if (!match) throw new Error("Không trích xuất được món từ ảnh");
-      const items = JSON.parse(match[0]).filter((x) => x && x.name && Number(x.price) > 0);
-      if (!items.length) throw new Error("Không tìm thấy giá món");
-      officeData.cafe.customPresets = items.slice(0, 12);
+      if (!match) throw new Error("Không thấy danh sách giá món rõ trong ảnh");
+      const items = JSON.parse(match[0])
+        .map((x) => {
+          let pr = Number(String(x.price || "").replace(/[^\d]/g, "")) || 0;
+          if (pr > 0 && pr < 500) pr = pr * 1000; // Tự đổi 35 -> 35000đ
+          return { name: String(x.name || "").trim(), price: pr };
+        })
+        .filter((x) => x.name && x.price >= 5000);
+      if (!items.length) throw new Error("Không đọc được giá món");
+      officeData.cafe.customPresets = items.slice(0, 15);
       saveData(false);
       renderCafeMenuUI();
       showToast(`✅ AI đã đọc xong ${items.length} món từ ảnh Menu!`);
     } catch (err) {
-      label.textContent = "⚠️ Không đọc được ảnh Menu — bạn vẫn bấm ảnh để xem & gõ món được nhé";
+      label.textContent = "⚠️ Lỗi AI đọc Menu: " + (err.message || "").slice(0, 80);
       showToast("Lỗi AI đọc Menu: " + (err.message || ""));
     }
   }
