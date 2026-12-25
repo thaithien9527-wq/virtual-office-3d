@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_9" />
+  <link rel="stylesheet" href="styles.css?v=20261225_10" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -195,39 +195,19 @@
 
         <div class="add-grid-2">
           <div>
-            <div class="section-label">Tự động nhận diện Phòng</div>
-            <select id="z-room" class="field-input"></select>
+            <div class="section-label">Người giao việc (từ Zalo)</div>
+            <input id="z-assigner" class="field-input" type="text" placeholder="VD: Giám đốc · Anh Hoàn (Hoannq)" />
           </div>
           <div>
-            <div class="section-label">Dự án</div>
-            <select id="z-project" class="field-input"></select>
+            <div class="section-label">Tự động nhận diện Phòng nhận việc</div>
+            <select id="z-room" class="field-input"></select>
           </div>
-        </div>
-
-        <div>
-          <div class="section-label">Nội dung đầu việc</div>
-          <input id="z-title" class="field-input" type="text" placeholder="Nội dung tóm tắt đầu việc..." />
         </div>
 
         <div class="add-grid-2">
           <div>
-            <div class="section-label">Giai đoạn · Loại</div>
-            <div style="display:flex;gap:5px">
-              <select id="z-stage" class="field-input" style="flex:1">
-                <option value="Khác">Khác</option>
-                <option value="TKCS">TKCS</option>
-                <option value="TKKT">TKKT</option>
-                <option value="BVTC">BVTC</option>
-                <option value="Shopdrawing">Shopdrawing</option>
-              </select>
-              <select id="z-cat" class="field-input" style="flex:1">
-                <option value="Nội bộ">Nội bộ</option>
-                <option value="RFI">RFI</option>
-                <option value="Hồ sơ trình duyệt">Hồ sơ trình duyệt</option>
-                <option value="Pháp lý">Pháp lý</option>
-                <option value="Chốt phương án">Chốt phương án</option>
-              </select>
-            </div>
+            <div class="section-label">Dự án</div>
+            <select id="z-project" class="field-input"></select>
           </div>
           <div>
             <div class="section-label">Hạn chót · Mức độ</div>
@@ -238,6 +218,34 @@
                 <option value="high">Gấp</option>
               </select>
             </div>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">Nội dung đầu việc</div>
+          <input id="z-title" class="field-input" type="text" placeholder="Nội dung tóm tắt đầu việc..." />
+        </div>
+
+        <div class="add-grid-2">
+          <div>
+            <div class="section-label">Giai đoạn</div>
+            <select id="z-stage" class="field-input">
+              <option value="Khác">Khác</option>
+              <option value="TKCS">TKCS</option>
+              <option value="TKKT">TKKT</option>
+              <option value="BVTC">BVTC</option>
+              <option value="Shopdrawing">Shopdrawing</option>
+            </select>
+          </div>
+          <div>
+            <div class="section-label">Phân loại</div>
+            <select id="z-cat" class="field-input">
+              <option value="Nội bộ">Nội bộ</option>
+              <option value="RFI">RFI</option>
+              <option value="Hồ sơ trình duyệt">Hồ sơ trình duyệt</option>
+              <option value="Pháp lý">Pháp lý</option>
+              <option value="Chốt phương án">Chốt phương án</option>
+            </select>
           </div>
         </div>
 
@@ -436,8 +444,8 @@
   <!-- Local Three.js (Offline-ready) -->
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_9"></script>
-  <script src="office3d.js?v=20261225_9"></script>
-  <script src="app.js?v=20261225_9"></script>
+  <script src="data.js?v=20261225_10"></script>
+  <script src="office3d.js?v=20261225_10"></script>
+  <script src="app.js?v=20261225_10"></script>
 </body>
 </html>

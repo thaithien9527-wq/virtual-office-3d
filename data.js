@@ -433,16 +433,16 @@ window.OFFICE_DEFAULT_DATA = {
         },
         {
           id: "p3_giamdoc",
-          name: "Phòng Giám đốc",
-          shortName: "Giám đốc",
+          name: "Phòng Giám đốc · Anh Hoàn (Hoannq)",
+          shortName: "Giám đốc · Anh Hoàn",
           type: "director",
           x: -2.2, z: -6, w: 5.8, d: 5.5,
           floorTint: 0xe3ded4,
           status: "warning",
           statusText: "Chờ báo cáo thu gom hồ sơ 70TS & CCTM & DV",
-          lead: "Giám đốc",
+          lead: "Anh Hoàn (Giám đốc)",
           staff: [
-            { name: "Giám đốc", role: "Giám đốc Công ty", color: "#1E3A8A", gender: "male" }
+            { name: "Anh Hoàn (Hoannq)", role: "Giám đốc Công ty", color: "#1E3A8A", gender: "male" }
           ],
           tasks: [
             {

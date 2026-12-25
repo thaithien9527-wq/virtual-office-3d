@@ -58,11 +58,20 @@
             } else {
               defFloor.rooms.forEach((defRoom) => {
                 const exRoom = (existingFloor.rooms || []).find((r) => r.id === defRoom.id);
-                if (exRoom && exRoom.staff && defRoom.staff) {
-                  exRoom.staff.forEach((s) => {
-                    const ds = defRoom.staff.find((x) => x.name === s.name);
-                    if (ds && ds.gender && !s.gender) s.gender = ds.gender;
-                  });
+                if (exRoom) {
+                  // Cập nhật tên Giám đốc Anh Hoàn (Hoannq) nếu bản lưu cũ còn để tên chung "Giám đốc"
+                  if (defRoom.id === "p3_giamdoc" && exRoom.shortName === "Giám đốc") {
+                    exRoom.name = defRoom.name;
+                    exRoom.shortName = defRoom.shortName;
+                    exRoom.lead = defRoom.lead;
+                    exRoom.staff = JSON.parse(JSON.stringify(defRoom.staff));
+                  }
+                  if (exRoom.staff && defRoom.staff) {
+                    exRoom.staff.forEach((s) => {
+                      const ds = defRoom.staff.find((x) => x.name === s.name);
+                      if (ds && ds.gender && !s.gender) s.gender = ds.gender;
+                    });
+                  }
                 }
               });
             }
@@ -339,6 +348,7 @@
           </div>
           <div class="task-meta">
             <span>👤 ${escapeHTML(t.assignee || room.lead || "Chưa gán")}</span>
+            ${t.assigner ? `<span>📌 Giao: <b>${escapeHTML(t.assigner)}</b></span>` : ""}
             ${t.party ? `<span>🏢 ${escapeHTML(t.party)}</span>` : ""}
             <span>📅 ${escapeHTML(formatDateVN(t.due))}</span>
             ${t.priority === "high" && !t.done ? `<span class="prio-high">● Gấp</span>` : ""}
@@ -599,6 +609,7 @@
       if (!entry) return;
       const room = entry.room;
       room.tasks = room.tasks || [];
+      const assignerVal = document.getElementById("z-assigner").value.trim();
       room.tasks.unshift({
         id: "t_" + Date.now(),
         title,
@@ -607,6 +618,7 @@
         category: document.getElementById("z-cat").value,
         party: "Nội bộ CĐT",
         assignee: room.lead || "QLTK",
+        assigner: assignerVal,
         due: document.getElementById("z-due").value || "",
         priority: document.getElementById("z-prio").value,
         driveUrl: document.getElementById("z-drive").value.trim(),
@@ -741,6 +753,7 @@
     zaloPastedImageBase64 = null;
     document.getElementById("z-img-wrap").classList.remove("show");
     document.getElementById("z-input").value = "";
+    document.getElementById("z-assigner").value = "";
     document.getElementById("z-title").value = "";
     document.getElementById("z-drive").value = "";
     document.getElementById("z-due").value = new Date().toISOString().slice(0, 10);
@@ -778,7 +791,7 @@
       { id: "p3_pgd_truong", keys: ["trường", "phan trường", "anh trường"] },
       { id: "p3_pgd_lam", keys: ["lâm", "anh lâm"] },
       { id: "p3_chutich", keys: ["chủ tịch"] },
-      { id: "p3_giamdoc", keys: ["giám đốc", "sếp"] },
+      { id: "p3_giamdoc", keys: ["giám đốc", "sếp", "hoannq", "anh hoàn", "hoàn"] },
       { id: "p2_gdban", keys: ["thành", "anh thành", "gđ ban"] },
       { id: "p2_vpban", keys: ["nương", "chị nương"] },
       { id: "p1_qltk", keys: ["thiên", "qltk", "quản lý thiết kế"] },
@@ -826,6 +839,16 @@
       document.getElementById("z-due").value = `${mIso[1]}-${mIso[2].padStart(2, "0")}-${mIso[3].padStart(2, "0")}`;
     } else if (mVn) {
       document.getElementById("z-due").value = `${mVn[3]}-${mVn[2].padStart(2, "0")}-${mVn[1].padStart(2, "0")}`;
+    }
+
+    // Tự nhận diện người giao việc nếu thấy tên Hoannq / Giám đốc / Chủ tịch / Anh Thành
+    const assignerEl = document.getElementById("z-assigner");
+    if (assignerEl && !assignerEl.value) {
+      if (low.includes("hoannq") || low.includes("anh hoàn")) assignerEl.value = "Giám đốc · Anh Hoàn (Hoannq)";
+      else if (low.includes("chủ tịch")) assignerEl.value = "Chủ tịch";
+      else if (low.includes("anh lâm")) assignerEl.value = "PGĐ · Anh Lâm";
+      else if (low.includes("anh trường") && !low.includes("@phan trường")) assignerEl.value = "PGĐ · Anh Trường";
+      else if (low.includes("anh thành")) assignerEl.value = "GĐ Ban · Anh Thành";
     }
 
     // 6. Tách tiêu đề ngắn gọn
@@ -892,8 +915,9 @@
     statusEl.textContent = "🤖 AI đang đọc ảnh chụp Zalo...";
     try {
       const promptText =
-        "Hãy đọc tin nhắn mới nhất ở cuối ảnh chụp cửa sổ Zalo này (gồm tên file đính kèm nếu có và nội dung giao việc/người được tag @) rồi trả về đúng 1 JSON hợp lệ không markdown dạng: " +
-        '{"title":"tóm tắt việc cần làm ngắn gọn tiếng Việt","person":"tên người được giao việc nếu có","project":"70TS hoặc CCTM hoặc CHUNG","due":"YYYY-MM-DD nếu thấy ngày hoặc rỗng","urgent":true/false,"rawText":"toàn bộ chữ đọc được ở tin nhắn mới nhất"}';
+        "Hãy đọc các tin nhắn mới nhất ở phần cuối ảnh chụp cửa sổ Zalo này (chú ý tên người gửi ở trên khung chat = người giao việc, tên người được tag @ = người nhận việc, và cả tên file đính kèm/ngữ cảnh liên quan). " +
+        "Biết nhân sự công ty: Hoannq = Giám đốc Anh Hoàn, Phan Trường = PGĐ Anh Trường, Anh Lâm = PGĐ Anh Lâm, Thiên = Quản lý Thiết kế, Chị Diệu = Pháp chế, Chị Mai = QS, Chị Phượng = Kế toán, Nga = Thủ quỹ, Lý = Kế toán, Nhi = HR, Anh Thành = GĐ Ban QLDA, Chị Nương = Ban QLDA. " +
+        'Trả về đúng 1 JSON hợp lệ không markdown dạng: {"assigner":"tên/chức vụ người giao việc (VD: Giám đốc · Anh Hoàn)","assignee":"tên người nhận việc được tag @ hoặc nhắc tới","title":"tóm tắt việc cần làm rõ nghĩa ngắn gọn tiếng Việt","project":"70TS hoặc CCTM hoặc CHUNG","due":"YYYY-MM-DD nếu thấy ngày hoặc rỗng","urgent":true/false,"rawText":"nội dung tin nhắn đọc được"}';
 
       const payload = {
         contents: [
@@ -964,13 +988,19 @@
       if (!jsonMatch) throw new Error("AI không trả về đúng định dạng");
       const parsed = JSON.parse(jsonMatch[0]);
 
-      const combined = `${parsed.person || ""} ${parsed.title || ""} ${parsed.rawText || ""}`;
+      const assigneeTxt = parsed.assignee || parsed.person || "";
+      const combined = `${assigneeTxt} ${parsed.title || ""} ${parsed.rawText || ""}`;
       document.getElementById("z-input").value = parsed.rawText || parsed.title || "";
       parseZaloTextToForm(combined);
+      if (parsed.assigner) {
+        let asg = parsed.assigner;
+        if (/hoannq/i.test(asg) && !/hoàn/i.test(asg)) asg = "Giám đốc · Anh Hoàn (Hoannq)";
+        document.getElementById("z-assigner").value = asg;
+      }
       if (parsed.title) document.getElementById("z-title").value = parsed.title;
       if (parsed.due && /^\d{4}-\d{2}-\d{2}$/.test(parsed.due)) document.getElementById("z-due").value = parsed.due;
       if (parsed.urgent) document.getElementById("z-prio").value = "high";
-      statusEl.textContent = "✅ AI đã đọc xong & tự chọn phòng!";
+      statusEl.textContent = "✅ AI đã nhận diện Người giao & Phòng nhận việc!";
       showToast("AI đã đọc xong ảnh chụp Zalo!");
     } catch (err) {
       const msg = (err && err.message) ? err.message.slice(0, 95) : "Kiểm tra lại API Key";
