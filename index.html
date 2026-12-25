@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_17" />
+  <link rel="stylesheet" href="styles.css?v=20261225_18" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -577,6 +577,21 @@
         </div>
       </div>
 
+      <div id="admin-usermap-box" style="margin-bottom:10px;padding:9px 10px;border-radius:11px;background:var(--surface-soft);border:1px solid var(--border)">
+        <div class="section-label" style="margin-bottom:5px">👥 Gán Email thật → Nhân vật &amp; Quyền (Admin)</div>
+        <div style="display:grid;grid-template-columns:1fr 130px 92px auto;gap:5px;margin-bottom:6px">
+          <input id="um-email" class="field-input" type="email" placeholder="email@gmail.com" style="padding:5px 7px;font-size:11.5px" />
+          <select id="um-room" class="field-input" style="padding:5px 6px;font-size:11.5px"></select>
+          <select id="um-role" class="field-input" style="padding:5px 6px;font-size:11.5px">
+            <option value="staff">Nhân sự</option>
+            <option value="leader">Lãnh đạo</option>
+            <option value="admin">Admin</option>
+          </select>
+          <button id="btn-um-add" class="btn-primary" style="padding:5px 9px;font-size:11.5px">+ Gán</button>
+        </div>
+        <div id="um-list" style="display:flex;flex-direction:column;gap:4px;max-height:110px;overflow-y:auto"></div>
+      </div>
+
       <div class="section-label">Gemini API Key (miễn phí · để AI đọc ảnh chụp Zalo)</div>
       <input id="cfg-gemini-key" class="field-input" type="password" placeholder="AIzaSy... (lấy miễn phí tại aistudio.google.com)" style="margin-bottom:8px" />
 
@@ -630,9 +645,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_17"></script>
-  <script src="office3d.js?v=20261225_17"></script>
-  <script src="supabase_sync.js?v=20261225_17"></script>
-  <script src="app.js?v=20261225_17"></script>
+  <script src="data.js?v=20261225_18"></script>
+  <script src="office3d.js?v=20261225_18"></script>
+  <script src="supabase_sync.js?v=20261225_18"></script>
+  <script src="app.js?v=20261225_18"></script>
 </body>
 </html>

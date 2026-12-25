@@ -96,6 +96,8 @@
         // Giữ lại chat hiện có nếu remoteData chưa gộp
         const existingChat = officeData.cafe && officeData.cafe.chat ? officeData.cafe.chat : [];
         officeData = remoteData;
+        if (!officeData.userMap) officeData.userMap = {};
+        window.CloudSync.setUserMap(officeData.userMap);
         if (!officeData.cafe) officeData.cafe = { ship: 15000, discount: 0, orders: [], chat: existingChat };
         if (!Array.isArray(officeData.cafe.chat) || !officeData.cafe.chat.length) officeData.cafe.chat = existingChat;
         try {
@@ -1095,7 +1097,31 @@
       document.getElementById("cfg-da2").value = getProjectName("DA2");
       document.getElementById("cfg-gemini-key").value = localStorage.getItem("glabim_gemini_key") || "";
       document.getElementById("webhook-input").value = officeData.webhookUrl || "";
+      renderUserMapUI();
       syncModal.classList.add("open");
+    });
+
+    document.getElementById("btn-um-add").addEventListener("click", () => {
+      const email = (document.getElementById("um-email").value || "").trim().toLowerCase();
+      const roomSel = document.getElementById("um-room");
+      const opt = roomSel.options[roomSel.selectedIndex];
+      const role = document.getElementById("um-role").value;
+      if (!email || !email.includes("@")) {
+        showToast("Nhập đúng địa chỉ email cần gán nhé!");
+        return;
+      }
+      if (!officeData.userMap) officeData.userMap = {};
+      officeData.userMap[email] = {
+        displayName: opt ? opt.dataset.name : email.split("@")[0],
+        roomId: opt ? opt.value : null,
+        floorId: opt ? Number(opt.dataset.floor) || 1 : 1,
+        role
+      };
+      document.getElementById("um-email").value = "";
+      if (window.CloudSync) window.CloudSync.setUserMap(officeData.userMap);
+      saveData(false);
+      renderUserMapUI();
+      showToast(`Đã gán ${email} → ${officeData.userMap[email].displayName}!`);
     });
     document.getElementById("btn-close-sync").addEventListener("click", () => {
       syncModal.classList.remove("open");
@@ -2115,6 +2141,54 @@
     a.click();
     URL.revokeObjectURL(url);
     showToast("Đã xuất file Excel Lịch sử truy vết!");
+  }
+
+  function renderUserMapUI() {
+    const box = document.getElementById("admin-usermap-box");
+    const isAdmin = !window.CloudSync || !window.CloudSync.user || window.CloudSync.getProfile().role === "admin";
+    if (box) box.style.display = isAdmin ? "block" : "none";
+    if (!isAdmin) return;
+
+    const sel = document.getElementById("um-room");
+    const opts = [];
+    officeData.floors.forEach((f) => {
+      f.rooms.forEach((r) => {
+        if (r.staff && r.staff.length) {
+          r.staff.forEach((s) => {
+            opts.push(`<option value="${escapeHTML(r.id)}" data-name="${escapeHTML(s.name)}" data-floor="${f.id}">${escapeHTML(s.name)} (${escapeHTML(f.shortName)})</option>`);
+          });
+        }
+      });
+    });
+    sel.innerHTML = opts.join("");
+
+    const listEl = document.getElementById("um-list");
+    const um = officeData.userMap || {};
+    const keys = Object.keys(um);
+    if (!keys.length) {
+      listEl.innerHTML = `<div style="font-size:11px;color:var(--text-muted)">Chưa gán email ngoài — nhập email bất kỳ ở trên để gán vào đúng nhân vật.</div>`;
+      return;
+    }
+    const roleLabel = { admin: "Admin", leader: "Lãnh đạo", staff: "Nhân sự" };
+    listEl.innerHTML = keys
+      .map(
+        (em) => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;padding:4px 7px;border-radius:7px;background:var(--surface-solid);border:1px solid var(--border)">
+        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${escapeHTML(em)}</b> → ${escapeHTML(um[em].displayName)} <span style="color:var(--accent)">(${roleLabel[um[em].role] || um[em].role})</span></span>
+        <button class="task-del um-del" data-em="${escapeHTML(em)}" title="Gỡ gán">&times;</button>
+      </div>
+    `
+      )
+      .join("");
+
+    listEl.querySelectorAll(".um-del").forEach((b) => {
+      b.addEventListener("click", () => {
+        delete officeData.userMap[b.dataset.em];
+        if (window.CloudSync) window.CloudSync.setUserMap(officeData.userMap);
+        saveData(false);
+        renderUserMapUI();
+      });
+    });
   }
 
   function applyPillsMode(mode) {

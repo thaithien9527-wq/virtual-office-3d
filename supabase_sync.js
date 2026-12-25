@@ -13,6 +13,15 @@
   const CloudSync = {
     isReady: false,
     user: null,
+    customUserMap: {}, // email (lowercase) -> { displayName, roomId, role }
+
+    setUserMap(mapObj) {
+      this.customUserMap = mapObj || {};
+      if (currentUser) {
+        const lbl = document.getElementById("user-name-label");
+        if (lbl) lbl.textContent = this.getDisplayName();
+      }
+    },
 
     init(callbacks) {
       this.cb = callbacks || {};
@@ -66,6 +75,17 @@
       const email = (currentUser.email || "").toLowerCase();
       const prefix = email.split("@")[0];
       const meta = currentUser.user_metadata || {};
+
+      // Ưu tiên 1: Bảng gán Email thật -> Nhân vật do Admin cấu hình trong ⚙️
+      if (this.customUserMap && this.customUserMap[email]) {
+        const cm = this.customUserMap[email];
+        return {
+          role: cm.role || "staff",
+          displayName: cm.displayName || prefix,
+          roomId: cm.roomId || null,
+          floorId: cm.floorId || 1
+        };
+      }
 
       // Bảng ánh xạ tài khoản -> Tên hiển thị, Quyền (admin | leader | staff) & Phòng phụ trách
       const rules = [
