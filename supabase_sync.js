@@ -8,6 +8,9 @@
   let currentUser = null;
   let clientId = "c_" + Math.random().toString(36).slice(2, 10);
   let saveTimer = null;
+  let pollTimer = null;
+  let lastUpdatedAt = null;
+  let lastChatId = 0;
   let isApplyingRemote = false;
 
   const CloudSync = {
@@ -158,16 +161,23 @@
       try {
         const { data: row, error } = await client
           .from("office_state")
-          .select("data, updated_by")
+          .select("data, updated_by, updated_at")
           .eq("id", "main")
           .maybeSingle();
 
-        if (!error && row && row.data && Array.isArray(row.data.floors)) {
+        if (error) {
+          this._setSyncStatus(false, "Chưa chạy SQL tạo bảng trên Supabase!");
+          if (this.cb.onSyncError) this.cb.onSyncError(error.message);
+          return;
+        }
+        this._setSyncStatus(true);
+
+        if (row && row.data && Array.isArray(row.data.floors)) {
+          lastUpdatedAt = row.updated_at || null;
           isApplyingRemote = true;
           if (this.cb.onRemoteData) this.cb.onRemoteData(row.data);
           isApplyingRemote = false;
-        } else if (!error && !row) {
-          // Lần đầu tiên DB còn trống -> đẩy dữ liệu hiện có từ máy bạn lên Cloud!
+        } else if (!row) {
           if (this.cb.getLocalData) {
             await this.pushStateNow(this.cb.getLocalData());
           }
@@ -183,15 +193,60 @@
           .select("id, sender, message, created_at")
           .order("created_at", { ascending: false })
           .limit(50);
-        if (Array.isArray(chats) && this.cb.onRemoteChatHistory) {
-          this.cb.onRemoteChatHistory(chats.reverse());
+        if (Array.isArray(chats)) {
+          const ordered = chats.reverse();
+          if (ordered.length) lastChatId = ordered[ordered.length - 1].id || 0;
+          if (this.cb.onRemoteChatHistory) this.cb.onRemoteChatHistory(ordered);
         }
       } catch (err) {
         console.warn("Lỗi tải cafe_chat:", err);
       }
 
-      // 3. Lắng nghe Realtime cho cả office_state và cafe_chat
+      // 3. Lắng nghe Realtime + Polling dự phòng mỗi 3.5 giây (đảm bảo 100% đồng bộ kể cả khi mạng chặn WebSocket)
       this._subscribeRealtime();
+      this._startPollingFallback();
+    },
+
+    _setSyncStatus(ok, tooltip) {
+      const dot = document.querySelector("#user-badge .online-dot");
+      const badge = document.getElementById("user-badge");
+      if (dot) {
+        dot.style.background = ok ? "#10b981" : "#f59e0b";
+        dot.style.boxShadow = ok ? "0 0 0 2px rgba(16,185,129,0.25)" : "0 0 0 2px rgba(245,158,11,0.35)";
+      }
+      if (badge && tooltip) badge.title = tooltip;
+    },
+
+    _startPollingFallback() {
+      clearInterval(pollTimer);
+      pollTimer = setInterval(async () => {
+        if (!client || !currentUser) return;
+        try {
+          const { data: row } = await client
+            .from("office_state")
+            .select("data, updated_by, updated_at")
+            .eq("id", "main")
+            .maybeSingle();
+          if (row && row.data && row.updated_at && row.updated_at !== lastUpdatedAt && row.updated_by !== clientId) {
+            lastUpdatedAt = row.updated_at;
+            isApplyingRemote = true;
+            if (this.cb.onRemoteData) this.cb.onRemoteData(row.data);
+            isApplyingRemote = false;
+          }
+          const { data: newChats } = await client
+            .from("cafe_chat")
+            .select("id, sender, message, created_at")
+            .gt("id", lastChatId)
+            .order("id", { ascending: true })
+            .limit(20);
+          if (Array.isArray(newChats) && newChats.length) {
+            newChats.forEach((c) => {
+              if (c.id > lastChatId) lastChatId = c.id;
+              if (this.cb.onNewChatMessage) this.cb.onNewChatMessage(c);
+            });
+          }
+        } catch (_) {}
+      }, 3500);
     },
 
     _subscribeRealtime() {
@@ -216,6 +271,7 @@
           (payload) => {
             const msg = payload.new;
             if (!msg) return;
+            if (msg.id && msg.id > lastChatId) lastChatId = msg.id;
             if (this.cb.onNewChatMessage) this.cb.onNewChatMessage(msg);
           }
         )

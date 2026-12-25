@@ -89,6 +89,9 @@
 
     window.CloudSync.init({
       getLocalData: () => officeData,
+      onSyncError: (msg) => {
+        showToast("⚠️ Chưa chạy SQL tạo bảng trên Supabase: " + msg);
+      },
       onRemoteData: (remoteData) => {
         if (!remoteData || !Array.isArray(remoteData.floors)) return;
         const prevRoomId = currentRoomRef ? currentRoomRef.room.id : null;
