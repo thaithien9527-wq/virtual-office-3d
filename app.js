@@ -8,6 +8,7 @@
   let editingTaskCtx = null; // { room, floorId, taskId }
   let zaloPastedImageBase64 = null; // { mimeType, data }
   let activeProjectFilter = "ALL"; // ALL | DA1 | DA2 | CHUNG
+  let hideDoneInDrawer = false;
   let isDark = localStorage.getItem("glabim_vo_theme") === "dark";
   let pillsMode = localStorage.getItem("glabim_vo_pills_mode") || "compact"; // compact | full | hidden
 
@@ -50,6 +51,7 @@
         const parsed = JSON.parse(saved);
         if (parsed && Array.isArray(parsed.floors) && parsed.floors.length) {
           if (!parsed.projects) parsed.projects = JSON.parse(JSON.stringify(window.OFFICE_DEFAULT_DATA.projects));
+          if (!Array.isArray(parsed.history)) parsed.history = [];
           // Tự động bổ sung tầng mới và đồng bộ gender cho nhân sự từ mẫu mới nhất
           window.OFFICE_DEFAULT_DATA.floors.forEach((defFloor) => {
             const existingFloor = parsed.floors.find((f) => f.id === defFloor.id);
@@ -129,6 +131,33 @@
     if (!task || task.done || !task.due || !/^\d{4}-\d{2}-\d{2}$/.test(task.due)) return false;
     const today = new Date().toISOString().slice(0, 10);
     return task.due < today;
+  }
+
+  function formatDateTimeVN(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return iso;
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function recordHistory(action, floorId, room, task) {
+    officeData.history = officeData.history || [];
+    const floor = officeData.floors.find((f) => f.id === floorId);
+    officeData.history.unshift({
+      id: "h_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      time: new Date().toISOString(),
+      action, // add | done | reopen | edit | del
+      floorName: floor ? floor.shortName : `Tầng ${floorId || ""}`,
+      roomName: room ? room.shortName || room.name : "",
+      project: task ? getProjectName(task.project) : "",
+      title: task ? task.title : "",
+      assigner: task ? task.assigner || "" : "",
+      assignee: task ? task.assignee || (room && room.lead) || "" : ""
+    });
+    if (officeData.history.length > 500) {
+      officeData.history.length = 500;
+    }
   }
 
   function formatDateVN(due) {
@@ -312,7 +341,7 @@
   function renderTasksList(room) {
     const listEl = document.getElementById("d-task-list");
     const allTasks = room.tasks || [];
-    const tasks =
+    let tasks =
       activeProjectFilter === "ALL"
         ? allTasks
         : allTasks.filter((t) => (t.project || "CHUNG") === activeProjectFilter);
@@ -320,8 +349,16 @@
     const doneCount = tasks.filter((t) => t.done).length;
     document.getElementById("d-task-count").textContent = `${doneCount}/${tasks.length} hoàn thành`;
 
+    if (hideDoneInDrawer) {
+      tasks = tasks.filter((t) => !t.done);
+    }
+
     if (tasks.length === 0) {
-      listEl.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:6px 0">Chưa có đầu việc nào khớp bộ lọc trong phòng này.</div>`;
+      listEl.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:6px 0">${
+        hideDoneInDrawer && doneCount > 0
+          ? `Đã ẩn ${doneCount} đầu việc hoàn thành (vẫn lưu trong Báo cáo & Lịch sử).`
+          : "Chưa có đầu việc nào khớp bộ lọc trong phòng này."
+      }</div>`;
       return;
     }
 
@@ -351,6 +388,7 @@
             ${t.assigner ? `<span>📌 Giao: <b>${escapeHTML(t.assigner)}</b></span>` : ""}
             ${t.party ? `<span>🏢 ${escapeHTML(t.party)}</span>` : ""}
             <span>📅 ${escapeHTML(formatDateVN(t.due))}</span>
+            ${t.done && t.completedAt ? `<span style="color:#059669;font-weight:600">✅ ${escapeHTML(formatDateTimeVN(t.completedAt))}</span>` : ""}
             ${t.priority === "high" && !t.done ? `<span class="prio-high">● Gấp</span>` : ""}
             ${driveLink}
           </div>
@@ -371,11 +409,13 @@
         const task = room.tasks.find((x) => x.id === tid);
         if (!task) return;
         task.done = e.target.checked;
+        task.completedAt = task.done ? new Date().toISOString() : "";
+        recordHistory(task.done ? "done" : "reopen", currentRoomRef.floorId, room, task);
         autoUpdateRoomStatusText(room);
         office3d.refreshRoomPill(room.id);
         renderDrawer(room, currentRoomRef.floorId);
         saveData(true);
-        showToast(task.done ? "Đã hoàn thành đầu việc!" : "Đã mở lại đầu việc");
+        showToast(task.done ? "Đã hoàn thành & lưu lịch sử truy vết!" : "Đã mở lại đầu việc");
       });
 
       itemEl.querySelector(".task-edit").addEventListener("click", () => {
@@ -385,12 +425,14 @@
       });
 
       itemEl.querySelector(".task-del").addEventListener("click", () => {
+        const deleted = room.tasks.find((x) => x.id === tid);
+        if (deleted) recordHistory("del", currentRoomRef.floorId, room, deleted);
         room.tasks = room.tasks.filter((x) => x.id !== tid);
         autoUpdateRoomStatusText(room);
         office3d.refreshRoomPill(room.id);
         renderDrawer(room, currentRoomRef.floorId);
         saveData(true);
-        showToast("Đã xóa đầu việc");
+        showToast("Đã xóa đầu việc (vẫn lưu vết trong Lịch sử)");
       });
     });
   }
@@ -431,6 +473,10 @@
     document.getElementById("btn-close-drawer").addEventListener("click", () => {
       office3d.selectRoom(null);
     });
+    document.getElementById("cb-hide-done").addEventListener("change", (e) => {
+      hideDoneInDrawer = e.target.checked;
+      if (currentRoomRef) renderTasksList(currentRoomRef.room);
+    });
 
     document.querySelectorAll(".st-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -461,7 +507,7 @@
 
       const room = currentRoomRef.room;
       room.tasks = room.tasks || [];
-      room.tasks.unshift({
+      const newTask = {
         id: "t_" + Date.now(),
         title,
         project: document.getElementById("new-task-project").value,
@@ -472,8 +518,11 @@
         due: document.getElementById("new-task-due").value || "",
         driveUrl: document.getElementById("new-task-drive").value.trim(),
         priority: document.getElementById("new-task-prio").value,
+        createdAt: new Date().toISOString(),
         done: false
-      });
+      };
+      room.tasks.unshift(newTask);
+      recordHistory("add", currentRoomRef.floorId, room, newTask);
 
       titleInput.value = "";
       document.getElementById("new-task-drive").value = "";
@@ -539,9 +588,13 @@
       task.assignee = document.getElementById("e-assignee").value.trim() || room.lead || "QLTK";
       task.due = document.getElementById("e-due").value || "";
       task.priority = document.getElementById("e-prio").value;
+      const wasDone = !!task.done;
       task.done = document.getElementById("e-done").value === "1";
+      if (task.done && !wasDone) task.completedAt = new Date().toISOString();
+      if (!task.done) task.completedAt = "";
       task.driveUrl = document.getElementById("e-drive").value.trim();
       task.note = document.getElementById("e-note").value.trim();
+      recordHistory(task.done && !wasDone ? "done" : "edit", floorId, room, task);
 
       autoUpdateRoomStatusText(room);
       office3d.refreshRoomPill(room.id);
@@ -610,7 +663,7 @@
       const room = entry.room;
       room.tasks = room.tasks || [];
       const assignerVal = document.getElementById("z-assigner").value.trim();
-      room.tasks.unshift({
+      const zTask = {
         id: "t_" + Date.now(),
         title,
         project: document.getElementById("z-project").value,
@@ -623,8 +676,11 @@
         priority: document.getElementById("z-prio").value,
         driveUrl: document.getElementById("z-drive").value.trim(),
         note: zInput.value.trim() && zInput.value.trim() !== title ? `Từ Zalo: ${zInput.value.trim().slice(0, 180)}` : "",
+        createdAt: new Date().toISOString(),
         done: false
-      });
+      };
+      room.tasks.unshift(zTask);
+      recordHistory("add", entry.floorId, room, zTask);
 
       autoUpdateRoomStatusText(room);
       office3d.refreshRoomPill(room.id);
@@ -658,6 +714,28 @@
     document.getElementById("sum-proj").addEventListener("change", renderSummaryTable);
     document.getElementById("sum-status").addEventListener("change", renderSummaryTable);
     document.getElementById("btn-export-excel").addEventListener("click", exportSummaryCSV);
+
+    // Chuyển tab Bảng Tổng hợp <-> Lịch sử truy vết
+    const tabTasks = document.getElementById("tab-sum-tasks");
+    const tabHist = document.getElementById("tab-sum-history");
+    const paneTasks = document.getElementById("pane-sum-tasks");
+    const paneHist = document.getElementById("pane-sum-history");
+    tabTasks.addEventListener("click", () => {
+      tabTasks.classList.add("on");
+      tabHist.classList.remove("on");
+      paneTasks.style.display = "flex";
+      paneHist.style.display = "none";
+      renderSummaryTable();
+    });
+    tabHist.addEventListener("click", () => {
+      tabHist.classList.add("on");
+      tabTasks.classList.remove("on");
+      paneHist.style.display = "flex";
+      paneTasks.style.display = "none";
+      renderHistoryTable();
+    });
+    document.getElementById("hist-search").addEventListener("input", renderHistoryTable);
+    document.getElementById("btn-export-history").addEventListener("click", exportHistoryXLS);
 
     // Modal Cấu hình Công ty, Tên 2 Dự án & Dữ liệu
     const syncModal = document.getElementById("sync-modal");
@@ -1109,9 +1187,12 @@
             </td>
             <td>
               <div>${escapeHTML(task.assignee || room.lead || "")}</div>
-              <div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(task.party || "")}</div>
+              ${task.assigner ? `<div style="font-size:10.5px;color:var(--accent)">📌 ${escapeHTML(task.assigner)}</div>` : `<div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(task.party || "")}</div>`}
             </td>
-            <td style="white-space:nowrap">${escapeHTML(formatDateVN(task.due))}</td>
+            <td style="white-space:nowrap">
+              <div>${escapeHTML(formatDateVN(task.due))}</div>
+              ${task.done && task.completedAt ? `<div style="font-size:10px;color:#059669">✅ ${escapeHTML(formatDateTimeVN(task.completedAt))}</div>` : ""}
+            </td>
             <td>${stBadge}</td>
             <td>${driveCell}</td>
           </tr>
@@ -1239,6 +1320,86 @@
     a.click();
     URL.revokeObjectURL(url);
     showToast("Đã xuất file Báo cáo Excel (.xls) chuẩn đẹp!");
+  }
+
+  function renderHistoryTable() {
+    const q = (document.getElementById("hist-search").value || "").trim().toLowerCase();
+    const list = (officeData.history || []).filter((h) => {
+      if (!q) return true;
+      return `${h.title} ${h.roomName} ${h.floorName} ${h.project} ${h.assigner} ${h.assignee}`.toLowerCase().includes(q);
+    });
+    document.getElementById("summary-stats").textContent = `Tổng ${list.length} bản ghi nhật ký truy vết (lưu tự động mọi mốc giao việc & hoàn thành)`;
+    const tbody = document.getElementById("history-tbody");
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:18px">Chưa có bản ghi lịch sử nào. Mọi thao tác thêm, sửa, hoàn thành hoặc xóa đầu việc sẽ tự động ghi lại tại đây.</td></tr>`;
+      return;
+    }
+    const actMap = {
+      add: { cls: "act-add", label: "+ Giao mới" },
+      done: { cls: "act-done", label: "✅ Hoàn thành" },
+      reopen: { cls: "act-reopen", label: "↺ Mở lại" },
+      edit: { cls: "act-edit", label: "✏️ Chỉnh sửa" },
+      del: { cls: "act-del", label: "🗑 Đã xóa" }
+    };
+    tbody.innerHTML = list
+      .map((h) => {
+        const a = actMap[h.action] || { cls: "act-edit", label: h.action };
+        return `
+          <tr>
+            <td style="white-space:nowrap;font-size:11px;color:var(--text-muted)">${escapeHTML(formatDateTimeVN(h.time))}</td>
+            <td><span class="act-badge ${a.cls}">${a.label}</span></td>
+            <td><div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(h.floorName)}</div><b>${escapeHTML(h.roomName)}</b></td>
+            <td>${escapeHTML(h.project || "Chung")}</td>
+            <td style="font-weight:600">${escapeHTML(h.title)}</td>
+            <td>
+              ${h.assigner ? `<div style="font-size:11px;color:var(--accent)">📌 Giao: ${escapeHTML(h.assigner)}</div>` : ""}
+              <div style="font-size:11px">👤 Nhận: ${escapeHTML(h.assignee || "—")}</div>
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  function exportHistoryXLS() {
+    const list = officeData.history || [];
+    const actLabels = { add: "Giao mới", done: "Hoàn thành", reopen: "Mở lại", edit: "Chỉnh sửa", del: "Đã xóa" };
+    const rowsHtml = list
+      .map(
+        (h, i) => `
+      <tr style="background:${i % 2 === 1 ? "#F8FAFC" : "#FFFFFF"}">
+        <td style="text-align:center">${i + 1}</td>
+        <td style="text-align:center;mso-number-format:'\\@'">${escapeHTML(formatDateTimeVN(h.time))}</td>
+        <td style="text-align:center;font-weight:bold">${escapeHTML(actLabels[h.action] || h.action)}</td>
+        <td>${escapeHTML(h.floorName)} · ${escapeHTML(h.roomName)}</td>
+        <td style="text-align:center">${escapeHTML(h.project || "Chung")}</td>
+        <td style="font-weight:bold">${escapeHTML(h.title)}</td>
+        <td>${escapeHTML(h.assigner || "—")}</td>
+        <td>${escapeHTML(h.assignee || "—")}</td>
+      </tr>`
+      )
+      .join("");
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+      <head><meta charset="UTF-8" /><style>
+        body{font-family:"Segoe UI",Arial,sans-serif;font-size:11pt}
+        table{border-collapse:collapse;width:100%}
+        th,td{border:.5pt solid #CBD5E1;padding:6px 8px;vertical-align:middle;white-space:normal}
+        .hdr th{background:#1E293B;color:#FFF;font-weight:bold;text-align:center;height:26pt}
+      </style></head><body><table>
+        <colgroup><col width="45"/><col width="140"/><col width="105"/><col width="190"/><col width="120"/><col width="320"/><col width="160"/><col width="130"/></colgroup>
+        <tr><td colspan="8" style="border:none;text-align:center;font-size:14pt;font-weight:bold;padding:10px">NHẬT KÝ TRUY VẾT LỊCH SỬ GIAO VIỆC &amp; HOÀN THÀNH</td></tr>
+        <tr class="hdr"><th>STT</th><th>Thời gian</th><th>Hành động</th><th>Tầng / Phòng</th><th>Dự án</th><th>Nội dung đầu việc</th><th>Người giao</th><th>Người nhận</th></tr>
+        ${rowsHtml}
+      </table></body></html>`;
+    const blob = new Blob(["\uFEFF" + html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `LichSu_TruyVet_QLTK_${new Date().toISOString().slice(0, 10)}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Đã xuất file Excel Lịch sử truy vết!");
   }
 
   function applyPillsMode(mode) {

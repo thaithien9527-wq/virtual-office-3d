@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_10" />
+  <link rel="stylesheet" href="styles.css?v=20261225_11" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -84,7 +84,13 @@
       <div>
         <div class="section-label">
           <span>Đầu việc / RFI trực tiếp</span>
-          <span id="d-task-count" style="font-weight:600;color:var(--accent)">0/0</span>
+          <div style="display:flex;align-items:center;gap:8px">
+            <label class="hide-done-toggle" title="Ẩn tạm việc đã hoàn thành cho gọn (vẫn lưu trong Báo cáo & Lịch sử)">
+              <input id="cb-hide-done" type="checkbox" style="margin:0;accent-color:var(--accent)" />
+              Ẩn đã xong
+            </label>
+            <span id="d-task-count" style="font-weight:600;color:var(--accent)">0/0</span>
+          </div>
         </div>
         <div id="d-task-list" class="task-list"></div>
       </div>
@@ -355,44 +361,77 @@
     </div>
   </div>
 
-  <!-- Summary Report & Excel Export Modal -->
+  <!-- Summary Report, Audit History & Excel Export Modal -->
   <div id="summary-modal" class="modal-backdrop">
     <div class="modal-card wide">
       <div class="modal-head">
         <div>
-          <h3 style="margin:0">Bảng Tổng hợp Đầu việc & RFI toàn công ty</h3>
+          <h3 style="margin:0">Báo cáo Tổng hợp &amp; Lịch sử Truy vết</h3>
           <div id="summary-stats" style="font-size:12px;color:var(--text-muted);margin-top:2px"></div>
         </div>
-        <button id="btn-close-summary" class="close-btn">&times;</button>
-      </div>
-      <div class="summary-filters">
-        <div style="display:flex;gap:6px;flex-wrap:wrap">
-          <select id="sum-proj" class="field-input" style="width:auto"></select>
-          <select id="sum-status" class="field-input" style="width:auto">
-            <option value="ALL">Tất cả trạng thái</option>
-            <option value="OPEN">Chưa hoàn thành</option>
-            <option value="ALERT">Gấp / Quá hạn</option>
-            <option value="DONE">Đã hoàn thành</option>
-          </select>
+        <div style="display:flex;align-items:center;gap:8px">
+          <div class="modal-tabs">
+            <button id="tab-sum-tasks" class="modal-tab on">📋 Bảng Tổng hợp</button>
+            <button id="tab-sum-history" class="modal-tab">🕒 Lịch sử truy vết</button>
+          </div>
+          <button id="btn-close-summary" class="close-btn">&times;</button>
         </div>
-        <button id="btn-export-excel" class="btn-primary">📥 Xuất Báo cáo Excel (.xls)</button>
       </div>
-      <div class="summary-table-wrap">
-        <table class="summary-table">
-          <thead>
-            <tr>
-              <th>Tầng / Phòng</th>
-              <th>Dự án</th>
-              <th>GĐ · Loại</th>
-              <th>Nội dung đầu việc</th>
-              <th>Phụ trách / ĐV</th>
-              <th>Hạn chót</th>
-              <th>Trạng thái</th>
-              <th>Hồ sơ</th>
-            </tr>
-          </thead>
-          <tbody id="summary-tbody"></tbody>
-        </table>
+
+      <!-- Pane 1: Bảng Tổng hợp -->
+      <div id="pane-sum-tasks" style="display:flex;flex-direction:column;flex:1;min-height:0">
+        <div class="summary-filters">
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <select id="sum-proj" class="field-input" style="width:auto"></select>
+            <select id="sum-status" class="field-input" style="width:auto">
+              <option value="ALL">Tất cả trạng thái</option>
+              <option value="OPEN">Chưa hoàn thành</option>
+              <option value="ALERT">Gấp / Quá hạn</option>
+              <option value="DONE">Đã hoàn thành</option>
+            </select>
+          </div>
+          <button id="btn-export-excel" class="btn-primary">📥 Xuất Báo cáo Excel (.xls)</button>
+        </div>
+        <div class="summary-table-wrap">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Tầng / Phòng</th>
+                <th>Dự án</th>
+                <th>GĐ · Loại</th>
+                <th>Nội dung đầu việc</th>
+                <th>Phụ trách / Giao</th>
+                <th>Hạn / Xong</th>
+                <th>Trạng thái</th>
+                <th>Hồ sơ</th>
+              </tr>
+            </thead>
+            <tbody id="summary-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Pane 2: Lịch sử truy vết (Audit Log) -->
+      <div id="pane-sum-history" style="display:none;flex-direction:column;flex:1;min-height:0">
+        <div class="summary-filters">
+          <input id="hist-search" class="field-input" type="text" placeholder="Tìm theo tên việc, người giao, phòng..." style="width:280px;max-width:100%" />
+          <button id="btn-export-history" class="btn-primary">📥 Xuất Lịch sử Excel (.xls)</button>
+        </div>
+        <div class="summary-table-wrap">
+          <table class="summary-table">
+            <thead>
+              <tr>
+                <th>Thời gian</th>
+                <th>Hành động</th>
+                <th>Tầng / Phòng</th>
+                <th>Dự án</th>
+                <th>Nội dung đầu việc</th>
+                <th>Người giao / Nhận</th>
+              </tr>
+            </thead>
+            <tbody id="history-tbody"></tbody>
+          </table>
+        </div>
       </div>
     </div>
   </div>
@@ -444,8 +483,8 @@
   <!-- Local Three.js (Offline-ready) -->
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_10"></script>
-  <script src="office3d.js?v=20261225_10"></script>
-  <script src="app.js?v=20261225_10"></script>
+  <script src="data.js?v=20261225_11"></script>
+  <script src="office3d.js?v=20261225_11"></script>
+  <script src="app.js?v=20261225_11"></script>
 </body>
 </html>

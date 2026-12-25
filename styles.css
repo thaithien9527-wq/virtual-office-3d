@@ -914,6 +914,54 @@ body.dark .pf-btn.on { background: #2563eb; color: #fff; }
   object-fit: cover;
 }
 
+.modal-tabs {
+  display: inline-flex;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+.modal-tab {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.modal-tab.on {
+  background: var(--text);
+  color: var(--surface-solid);
+}
+body.dark .modal-tab.on { background: #2563eb; color: #fff; }
+.hide-done-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.act-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.act-add { background: rgba(37, 99, 235, 0.14); color: #2563eb; }
+.act-done { background: rgba(16, 185, 129, 0.16); color: #059669; }
+.act-reopen { background: rgba(245, 158, 11, 0.16); color: #b45309; }
+.act-edit { background: rgba(124, 58, 237, 0.14); color: #7c3aed; }
+.act-del { background: rgba(239, 68, 68, 0.15); color: #dc2626; }
+
 /* Toast */
 #toast {
   position: fixed;
