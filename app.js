@@ -1,0 +1,625 @@
+// Điều khiển Live Dashboard QLTK, lọc theo Dự án, Floor Switcher & đồng bộ dữ liệu
+
+(function () {
+  const STORAGE_KEY = "glabim_virtual_office_3d_v7";
+
+  let officeData = loadData();
+  let currentRoomRef = null; // { room, floorId }
+  let activeProjectFilter = "ALL"; // ALL | DA1 | DA2 | CHUNG
+  let isDark = localStorage.getItem("glabim_vo_theme") === "dark";
+  let pillsMode = localStorage.getItem("glabim_vo_pills_mode") || "compact"; // compact | full | hidden
+
+  const canvas = document.getElementById("canvas3d");
+  const pillsLayer = document.getElementById("pills-layer");
+  const drawer = document.getElementById("drawer");
+  const toastEl = document.getElementById("toast");
+
+  if (isDark) document.body.classList.add("dark");
+  applyPillsMode(pillsMode);
+
+  const office3d = new window.VirtualOffice3D(canvas, pillsLayer, {
+    onSelectRoom: (room, floorId) => {
+      if (!room) {
+        closeDrawer();
+        return;
+      }
+      currentRoomRef = { room, floorId };
+      syncFloorButtons(office3d.activeFloor);
+      renderDrawer(room, floorId);
+      drawer.classList.add("open");
+    }
+  });
+
+  office3d.setTheme(isDark);
+  office3d.build(officeData);
+
+  // Khởi tạo giao diện
+  renderBrand();
+  renderProjectFilter();
+  renderTopKPIs();
+  renderFloorSwitcher();
+  bindEvents();
+
+  function loadData() {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && Array.isArray(parsed.floors) && parsed.floors.length) {
+          if (!parsed.projects) parsed.projects = JSON.parse(JSON.stringify(window.OFFICE_DEFAULT_DATA.projects));
+          // Tự động bổ sung tầng mới và đồng bộ gender cho nhân sự từ mẫu mới nhất
+          window.OFFICE_DEFAULT_DATA.floors.forEach((defFloor) => {
+            const existingFloor = parsed.floors.find((f) => f.id === defFloor.id);
+            if (!existingFloor) {
+              parsed.floors.push(JSON.parse(JSON.stringify(defFloor)));
+            } else {
+              defFloor.rooms.forEach((defRoom) => {
+                const exRoom = (existingFloor.rooms || []).find((r) => r.id === defRoom.id);
+                if (exRoom && exRoom.staff && defRoom.staff) {
+                  exRoom.staff.forEach((s) => {
+                    const ds = defRoom.staff.find((x) => x.name === s.name);
+                    if (ds && ds.gender && !s.gender) s.gender = ds.gender;
+                  });
+                }
+              });
+            }
+          });
+          return parsed;
+        }
+      }
+    } catch (err) {
+      console.warn("Không đọc được localStorage, dùng dữ liệu mẫu:", err);
+    }
+    return JSON.parse(JSON.stringify(window.OFFICE_DEFAULT_DATA));
+  }
+
+  function saveData(notifyWebhook) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(officeData));
+    } catch (err) {
+      console.warn("Lỗi lưu localStorage:", err);
+    }
+    renderTopKPIs();
+    applyProjectFilterVisuals();
+
+    if (notifyWebhook && officeData.webhookUrl) {
+      fetch(officeData.webhookUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          event: "office_updated",
+          timestamp: new Date().toISOString(),
+          data: officeData
+        })
+      }).catch(() => {});
+    }
+  }
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove("show"), 2400);
+  }
+
+  function getProjectName(pid) {
+    const p = (officeData.projects || []).find((x) => x.id === pid);
+    return p ? p.name : pid || "Chung";
+  }
+
+  function getShortProjectTag(pid) {
+    if (pid === "DA1") return getProjectName("DA1").replace("Dự án ", "");
+    if (pid === "DA2") return getProjectName("DA2").replace("Dự án ", "");
+    return "Chung";
+  }
+
+  function isOverdue(task) {
+    if (!task || task.done || !task.due || !/^\d{4}-\d{2}-\d{2}$/.test(task.due)) return false;
+    const today = new Date().toISOString().slice(0, 10);
+    return task.due < today;
+  }
+
+  function formatDateVN(due) {
+    if (!due) return "Chưa đặt hạn";
+    if (/^\d{4}-\d{2}-\d{2}$/.test(due)) {
+      const [y, m, d] = due.split("-");
+      return `${d}/${m}/${y}`;
+    }
+    return due;
+  }
+
+  function renderBrand() {
+    document.getElementById("brand-title").textContent = officeData.companyName || "Virtual Office 3D";
+    document.getElementById("brand-sub").textContent = officeData.subtitle || "";
+  }
+
+  function renderProjectFilter() {
+    const wrap = document.getElementById("proj-filter");
+    const items = [{ id: "ALL", name: "Tất cả" }, ...(officeData.projects || [])];
+    wrap.innerHTML = items
+      .map(
+        (p) =>
+          `<button class="pf-btn ${activeProjectFilter === p.id ? "on" : ""}" data-pid="${escapeHTML(p.id)}">${escapeHTML(
+            p.id === "CHUNG" ? "Chung" : p.name.replace("Dự án ", "")
+          )}</button>`
+      )
+      .join("");
+
+    wrap.querySelectorAll(".pf-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        activeProjectFilter = btn.dataset.pid;
+        wrap.querySelectorAll(".pf-btn").forEach((b) => b.classList.toggle("on", b === btn));
+        renderTopKPIs();
+        applyProjectFilterVisuals();
+        if (currentRoomRef) renderTasksList(currentRoomRef.room);
+      });
+    });
+
+    // Cập nhật dropdown chọn dự án trong form thêm đầu việc
+    const sel = document.getElementById("new-task-project");
+    if (sel) {
+      sel.innerHTML = (officeData.projects || [])
+        .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+        .join("");
+    }
+  }
+
+  function applyProjectFilterVisuals() {
+    const query = (document.getElementById("search-input").value || "").trim().toLowerCase();
+    Object.values(office3d.roomEntries).forEach((entry) => {
+      const r = entry.room;
+      let visibleByProj = true;
+      if (activeProjectFilter !== "ALL") {
+        visibleByProj = (r.tasks || []).some((t) => (t.project || "CHUNG") === activeProjectFilter);
+      }
+      let visibleBySearch = true;
+      if (query) {
+        const hay = [
+          r.name,
+          r.shortName,
+          r.statusText,
+          r.lead,
+          ...(r.staff || []).map((s) => s.name + " " + s.role),
+          ...(r.tasks || []).map((t) => `${t.title} ${t.stage || ""} ${t.category || ""} ${t.party || ""}`)
+        ]
+          .join(" ")
+          .toLowerCase();
+        visibleBySearch = hay.includes(query);
+      }
+      entry.pillEl.classList.toggle("dimmed", !(visibleByProj && visibleBySearch));
+    });
+  }
+
+  function renderTopKPIs() {
+    let openTasks = 0;
+    let doneTasks = 0;
+    let alertTasks = 0;
+
+    officeData.floors.forEach((f) => {
+      f.rooms.forEach((r) => {
+        (r.tasks || []).forEach((t) => {
+          if (activeProjectFilter !== "ALL" && (t.project || "CHUNG") !== activeProjectFilter) return;
+          if (t.done) {
+            doneTasks++;
+          } else {
+            openTasks++;
+            if (t.priority === "high" || isOverdue(t)) alertTasks++;
+          }
+        });
+      });
+    });
+
+    document.getElementById("kpi-open").textContent = openTasks;
+    document.getElementById("kpi-done").textContent = doneTasks;
+    document.getElementById("kpi-alert").textContent = alertTasks;
+  }
+
+  function renderFloorSwitcher() {
+    const container = document.getElementById("floor-tabs");
+    container.innerHTML = "";
+
+    officeData.floors.forEach((f) => {
+      const btn = document.createElement("button");
+      btn.className = "floor-btn" + (office3d.activeFloor === f.id ? " active" : "");
+      btn.dataset.floor = String(f.id);
+      btn.innerHTML = `
+        <span class="f-num">${escapeHTML(f.shortName)}</span>
+        <span class="f-desc">${escapeHTML(f.name)}</span>
+      `;
+      btn.addEventListener("click", () => {
+        if (currentRoomRef && currentRoomRef.floorId !== f.id) office3d.selectRoom(null);
+        office3d.setFloor(f.id, false);
+        syncFloorButtons(f.id);
+      });
+      container.appendChild(btn);
+    });
+
+    const allBtn = document.createElement("button");
+    allBtn.className = "floor-btn" + (office3d.activeFloor === "all" ? " active" : "");
+    allBtn.dataset.floor = "all";
+    allBtn.innerHTML = `
+      <span class="f-num">Toàn bộ ${officeData.floors.length} Tầng</span>
+      <span class="f-desc">Góc nhìn tổng thể</span>
+    `;
+    allBtn.addEventListener("click", () => {
+      office3d.setFloor("all", false);
+      syncFloorButtons("all");
+    });
+    container.appendChild(allBtn);
+  }
+
+  function syncFloorButtons(activeFloor) {
+    document.querySelectorAll("#floor-tabs .floor-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.floor === String(activeFloor));
+    });
+  }
+
+  function renderDrawer(room, floorId) {
+    const floor = officeData.floors.find((f) => f.id === floorId);
+    document.getElementById("d-room-name").textContent = room.name;
+    document.getElementById("d-room-meta").textContent =
+      `${floor ? floor.shortName + " · " + floor.name : ""} · Phụ trách: ${room.lead || "Chưa gán"}`;
+
+    document.querySelectorAll(".st-chip").forEach((chip) => {
+      chip.classList.toggle("on", chip.dataset.status === (room.status || "active"));
+    });
+
+    document.getElementById("d-status-text").value = room.statusText || "";
+
+    // Điền sẵn người phụ trách & ngày mặc định vào form thêm việc
+    const assigneeEl = document.getElementById("new-task-assignee");
+    if (assigneeEl && !assigneeEl.value) {
+      assigneeEl.placeholder = room.lead ? `Phụ trách (${room.lead})` : "Người phụ trách";
+    }
+    const dueEl = document.getElementById("new-task-due");
+    if (dueEl && !dueEl.value) {
+      dueEl.value = new Date().toISOString().slice(0, 10);
+    }
+
+    const staffWrap = document.getElementById("d-staff-list");
+    if (!room.staff || room.staff.length === 0) {
+      staffWrap.innerHTML = `<span style="font-size:12px;color:var(--text-muted)">Khu vực dùng chung / Theo dõi dự án</span>`;
+    } else {
+      staffWrap.innerHTML = room.staff
+        .map((s) => {
+          const initials = (s.name || "?").trim().split(" ").slice(-1)[0].slice(0, 2).toUpperCase();
+          return `
+            <div class="staff-chip" title="${escapeHTML(s.role || "")}">
+              <span class="staff-avatar" style="background:${escapeHTML(s.color || "#2563EB")}">${escapeHTML(initials)}</span>
+              <span>${escapeHTML(s.name)}</span>
+              <span style="font-size:10px;color:var(--text-muted)">· ${escapeHTML(s.role || "")}</span>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
+    renderTasksList(room);
+  }
+
+  function renderTasksList(room) {
+    const listEl = document.getElementById("d-task-list");
+    const allTasks = room.tasks || [];
+    const tasks =
+      activeProjectFilter === "ALL"
+        ? allTasks
+        : allTasks.filter((t) => (t.project || "CHUNG") === activeProjectFilter);
+
+    const doneCount = tasks.filter((t) => t.done).length;
+    document.getElementById("d-task-count").textContent = `${doneCount}/${tasks.length} hoàn thành`;
+
+    if (tasks.length === 0) {
+      listEl.innerHTML = `<div style="font-size:12px;color:var(--text-muted);padding:6px 0">Chưa có đầu việc nào khớp bộ lọc trong phòng này.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = tasks
+      .map((t) => {
+        const projClass = t.project === "DA1" ? "da1" : t.project === "DA2" ? "da2" : "";
+        const catClass = t.category === "RFI" ? "rfi" : "";
+        const overdue = isOverdue(t);
+        const driveLink =
+          t.driveUrl && /^https?:\/\//i.test(t.driveUrl)
+            ? `<a class="t-link" href="${escapeHTML(t.driveUrl)}" target="_blank" rel="noopener">📂 Hồ sơ</a>`
+            : "";
+
+        return `
+      <div class="task-item ${t.done ? "done" : ""}" data-task-id="${escapeHTML(t.id)}">
+        <input type="checkbox" class="task-cb" ${t.done ? "checked" : ""} />
+        <div class="task-main">
+          <div class="task-title">${escapeHTML(t.title)}</div>
+          <div class="task-meta">
+            <span class="t-badge ${projClass}">${escapeHTML(getShortProjectTag(t.project))}</span>
+            ${t.stage ? `<span class="t-badge stage">${escapeHTML(t.stage)}</span>` : ""}
+            ${t.category ? `<span class="t-badge ${catClass}">${escapeHTML(t.category)}</span>` : ""}
+            ${overdue ? `<span class="t-badge overdue">⚠ Quá hạn</span>` : ""}
+          </div>
+          <div class="task-meta">
+            <span>👤 ${escapeHTML(t.assignee || room.lead || "Chưa gán")}</span>
+            ${t.party ? `<span>🏢 ${escapeHTML(t.party)}</span>` : ""}
+            <span>📅 ${escapeHTML(formatDateVN(t.due))}</span>
+            ${t.priority === "high" && !t.done ? `<span class="prio-high">● Gấp</span>` : ""}
+            ${driveLink}
+          </div>
+        </div>
+        <div class="task-actions">
+          <button class="task-edit" title="Sửa đầu việc / Dán link Google Drive">✏️</button>
+          <button class="task-del" title="Xóa đầu việc">&times;</button>
+        </div>
+      </div>
+    `;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".task-item").forEach((itemEl) => {
+      const tid = itemEl.dataset.taskId;
+      itemEl.querySelector(".task-cb").addEventListener("change", (e) => {
+        const task = room.tasks.find((x) => x.id === tid);
+        if (!task) return;
+        task.done = e.target.checked;
+        autoUpdateRoomStatusText(room);
+        office3d.refreshRoomPill(room.id);
+        renderDrawer(room, currentRoomRef.floorId);
+        saveData(true);
+        showToast(task.done ? "Đã hoàn thành đầu việc!" : "Đã mở lại đầu việc");
+      });
+
+      itemEl.querySelector(".task-edit").addEventListener("click", () => {
+        const task = room.tasks.find((x) => x.id === tid);
+        if (!task) return;
+        const newTitle = prompt("Sửa nội dung đầu việc:", task.title || "");
+        if (newTitle === null) return;
+        if (newTitle.trim()) task.title = newTitle.trim();
+        const newDrive = prompt("Dán Link thư mục Google Drive hồ sơ (để trống nếu chưa có):", task.driveUrl || "");
+        if (newDrive !== null) task.driveUrl = newDrive.trim();
+        const newDue = prompt("Hạn chót (YYYY-MM-DD):", task.due || "");
+        if (newDue !== null && newDue.trim()) task.due = newDue.trim();
+        autoUpdateRoomStatusText(room);
+        office3d.refreshRoomPill(room.id);
+        renderDrawer(room, currentRoomRef.floorId);
+        saveData(true);
+        showToast("Đã cập nhật đầu việc & link hồ sơ!");
+      });
+
+      itemEl.querySelector(".task-del").addEventListener("click", () => {
+        room.tasks = room.tasks.filter((x) => x.id !== tid);
+        autoUpdateRoomStatusText(room);
+        office3d.refreshRoomPill(room.id);
+        renderDrawer(room, currentRoomRef.floorId);
+        saveData(true);
+        showToast("Đã xóa đầu việc");
+      });
+    });
+  }
+
+  function autoUpdateRoomStatusText(room) {
+    const tasks = room.tasks || [];
+    if (!tasks.length) {
+      room.status = "idle";
+      room.statusText = "Chưa có đầu việc tồn đọng";
+      return;
+    }
+    const open = tasks.filter((t) => !t.done);
+    const overdueCount = open.filter((t) => isOverdue(t)).length;
+    const highOpen = open.filter((t) => t.priority === "high").length;
+
+    if (open.length === 0) {
+      room.status = "active";
+      room.statusText = `Hoàn thành ${tasks.length}/${tasks.length} đầu việc ✓`;
+    } else if (overdueCount > 0) {
+      room.status = "urgent";
+      room.statusText = `${overdueCount} quá hạn · Còn ${open.length} việc`;
+    } else if (highOpen > 0) {
+      room.status = "warning";
+      room.statusText = `${highOpen} việc gấp · Còn ${open.length}/${tasks.length}`;
+    } else {
+      room.status = "active";
+      room.statusText = `Đang xử lý ${open.length}/${tasks.length} đầu việc`;
+    }
+  }
+
+  function closeDrawer() {
+    drawer.classList.remove("open");
+    currentRoomRef = null;
+  }
+
+  function bindEvents() {
+    document.getElementById("btn-close-drawer").addEventListener("click", () => {
+      office3d.selectRoom(null);
+    });
+
+    document.querySelectorAll(".st-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        if (!currentRoomRef) return;
+        currentRoomRef.room.status = chip.dataset.status;
+        document.querySelectorAll(".st-chip").forEach((c) => c.classList.toggle("on", c === chip));
+        office3d.refreshRoomPill(currentRoomRef.room.id);
+        saveData(true);
+        showToast("Đã cập nhật trạng thái phòng");
+      });
+    });
+
+    document.getElementById("d-status-text").addEventListener("input", (e) => {
+      if (!currentRoomRef) return;
+      currentRoomRef.room.statusText = e.target.value;
+      office3d.refreshRoomPill(currentRoomRef.room.id);
+      saveData(false);
+    });
+
+    document.getElementById("btn-add-task").addEventListener("click", () => {
+      if (!currentRoomRef) return;
+      const titleInput = document.getElementById("new-task-title");
+      const title = titleInput.value.trim();
+      if (!title) {
+        titleInput.focus();
+        return;
+      }
+
+      const room = currentRoomRef.room;
+      room.tasks = room.tasks || [];
+      room.tasks.unshift({
+        id: "t_" + Date.now(),
+        title,
+        project: document.getElementById("new-task-project").value,
+        stage: document.getElementById("new-task-stage").value,
+        category: document.getElementById("new-task-cat").value,
+        party: document.getElementById("new-task-party").value,
+        assignee: document.getElementById("new-task-assignee").value.trim() || room.lead || "QLTK",
+        due: document.getElementById("new-task-due").value || "",
+        driveUrl: document.getElementById("new-task-drive").value.trim(),
+        priority: document.getElementById("new-task-prio").value,
+        done: false
+      });
+
+      titleInput.value = "";
+      document.getElementById("new-task-drive").value = "";
+      autoUpdateRoomStatusText(room);
+      office3d.refreshRoomPill(room.id);
+      renderDrawer(room, currentRoomRef.floorId);
+      saveData(true);
+      showToast("Đã thêm đầu việc QLTK lên thẻ 3D");
+    });
+
+    document.getElementById("new-task-title").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") document.getElementById("btn-add-task").click();
+    });
+
+    document.getElementById("search-input").addEventListener("input", () => {
+      applyProjectFilterVisuals();
+    });
+
+    document.getElementById("btn-rotate").addEventListener("click", () => office3d.rotate90());
+    document.getElementById("btn-reset-view").addEventListener("click", () => office3d.resetView());
+
+    const themeBtn = document.getElementById("btn-theme");
+    themeBtn.addEventListener("click", () => {
+      isDark = !isDark;
+      document.body.classList.toggle("dark", isDark);
+      localStorage.setItem("glabim_vo_theme", isDark ? "dark" : "light");
+      office3d.setTheme(isDark);
+      themeBtn.textContent = isDark ? "☀️ Sáng" : "🌙 Tối";
+
+    // Nút chuyển chế độ nhãn nổi: Gọn -> Đầy đủ -> Ẩn
+    const pillsBtn = document.getElementById("btn-pills-mode");
+    pillsBtn.addEventListener("click", () => {
+      const order = ["compact", "full", "hidden"];
+      pillsMode = order[(order.indexOf(pillsMode) + 1) % order.length];
+      localStorage.setItem("glabim_vo_pills_mode", pillsMode);
+      applyPillsMode(pillsMode);
+    });
+    });
+    themeBtn.textContent = isDark ? "☀️ Sáng" : "🌙 Tối";
+
+    // Nút chuyển chế độ nhãn nổi: Gọn -> Đầy đủ -> Ẩn
+    const pillsBtn = document.getElementById("btn-pills-mode");
+    pillsBtn.addEventListener("click", () => {
+      const order = ["compact", "full", "hidden"];
+      pillsMode = order[(order.indexOf(pillsMode) + 1) % order.length];
+      localStorage.setItem("glabim_vo_pills_mode", pillsMode);
+      applyPillsMode(pillsMode);
+    });
+
+    // Modal Cấu hình Công ty, Tên 2 Dự án & Dữ liệu
+    const syncModal = document.getElementById("sync-modal");
+    document.getElementById("btn-sync").addEventListener("click", () => {
+      document.getElementById("cfg-company").value = officeData.companyName || "";
+      document.getElementById("cfg-da1").value = getProjectName("DA1");
+      document.getElementById("cfg-da2").value = getProjectName("DA2");
+      document.getElementById("webhook-input").value = officeData.webhookUrl || "";
+      syncModal.classList.add("open");
+    });
+    document.getElementById("btn-close-sync").addEventListener("click", () => {
+      syncModal.classList.remove("open");
+    });
+    syncModal.addEventListener("click", (e) => {
+      if (e.target === syncModal) syncModal.classList.remove("open");
+    });
+
+    document.getElementById("btn-save-webhook").addEventListener("click", () => {
+      const comp = document.getElementById("cfg-company").value.trim();
+      const da1 = document.getElementById("cfg-da1").value.trim();
+      const da2 = document.getElementById("cfg-da2").value.trim();
+      if (comp) officeData.companyName = comp;
+      if (da1 && officeData.projects[0]) officeData.projects[0].name = da1;
+      if (da2 && officeData.projects[1]) officeData.projects[1].name = da2;
+      officeData.webhookUrl = document.getElementById("webhook-input").value.trim();
+
+      saveData(false);
+      renderBrand();
+      renderProjectFilter();
+      if (currentRoomRef) renderTasksList(currentRoomRef.room);
+      syncModal.classList.remove("open");
+      showToast("Đã lưu cấu hình công ty & dự án!");
+    });
+
+    document.getElementById("btn-export-json").addEventListener("click", () => {
+      const blob = new Blob([JSON.stringify(officeData, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "VirtualOffice3D_QLTK_Backup.json";
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast("Đã xuất file sao lưu JSON");
+    });
+
+    const importFile = document.getElementById("import-json-file");
+    document.getElementById("btn-import-json").addEventListener("click", () => importFile.click());
+    importFile.addEventListener("change", (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(reader.result);
+          if (!parsed.floors || !Array.isArray(parsed.floors)) throw new Error("Sai định dạng");
+          officeData = parsed;
+          saveData(false);
+          office3d.build(officeData);
+          renderBrand();
+          renderProjectFilter();
+          renderFloorSwitcher();
+          closeDrawer();
+          syncModal.classList.remove("open");
+          showToast("Đã nạp dữ liệu văn phòng!");
+        } catch (err) {
+          showToast("File JSON không hợp lệ!");
+        }
+      };
+      reader.readAsText(file);
+      importFile.value = "";
+    });
+
+    document.getElementById("btn-reset-data").addEventListener("click", () => {
+      officeData = JSON.parse(JSON.stringify(window.OFFICE_DEFAULT_DATA));
+      localStorage.removeItem(STORAGE_KEY);
+      activeProjectFilter = "ALL";
+      office3d.build(officeData);
+      renderBrand();
+      renderProjectFilter();
+      renderTopKPIs();
+      renderFloorSwitcher();
+      closeDrawer();
+      syncModal.classList.remove("open");
+      showToast("Đã khôi phục dữ liệu mặc định");
+    });
+  }
+
+  function applyPillsMode(mode) {
+    document.body.classList.remove("pills-compact", "pills-full", "pills-hidden");
+    document.body.classList.add("pills-" + mode);
+    const btn = document.getElementById("btn-pills-mode");
+    if (btn) {
+      const labels = { compact: "🏷 Gọn", full: "🏷 Đầy đủ", hidden: "🏷 Ẩn" };
+      btn.textContent = labels[mode] || "🏷 Gọn";
+    }
+  }
+
+  function escapeHTML(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+})();

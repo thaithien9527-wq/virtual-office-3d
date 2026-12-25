@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- 3D Isometric Viewport -->
+  <div id="viewport">
+    <canvas id="canvas3d"></canvas>
+  </div>
+
+  <!-- Floating Status Pills Overlay -->
+  <div id="pills-layer"></div>
+
+  <!-- Top Dashboard Bar -->
+  <header id="topbar">
+    <div class="top-left">
+      <div class="brand-card">
+        <div class="brand-logo">3D</div>
+        <div class="brand-info">
+          <h1 id="brand-title">Virtual Office 3D · Quản lý Thiết kế</h1>
+          <p id="brand-sub">Điều hành 2 Dự án Cao tầng · QLTK · Ban QLDA · Ban Lãnh đạo</p>
+        </div>
+      </div>
+
+      <div id="proj-filter" class="proj-filter"></div>
+
+      <div class="kpi-strip">
+        <div class="kpi-item"><span class="kpi-dot" style="background:#f59e0b"></span>Đang mở: <b id="kpi-open">0</b></div>
+        <div class="kpi-item"><span class="kpi-dot" style="background:#10b981"></span>Xong: <b id="kpi-done">0</b></div>
+        <div class="kpi-item"><span class="kpi-dot" style="background:#ef4444"></span>Gấp/Quá hạn: <b id="kpi-alert">0</b></div>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <div class="search-box">
+        <span>🔍</span>
+        <input id="search-input" type="text" placeholder="Tìm phòng, nhân sự, RFI..." />
+      </div>
+      <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Nhãn: Gọn</button>
+      <button id="btn-sync" class="icon-btn" title="Cấu hình tên dự án, Xuất/Nhập JSON & Kết nối API">⚡ Dữ liệu</button>
+      <button id="btn-theme" class="icon-btn" title="Đổi giao diện Sáng / Tối">🌙 Tối</button>
+    </div>
+  </header>
+
+  <!-- Right Live Room Panel -->
+  <aside id="drawer">
+    <div class="drawer-head">
+      <div>
+        <h2 id="d-room-name">Tên phòng</h2>
+        <div id="d-room-meta" class="drawer-meta">Tầng · Phụ trách</div>
+      </div>
+      <button id="btn-close-drawer" class="close-btn" title="Đóng">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Status Live Control -->
+      <div>
+        <div class="section-label">Trạng thái hiển thị trên thẻ nổi 3D</div>
+        <div class="status-grid">
+          <button class="st-chip" data-status="active"><span class="pill-dot active"></span>Ổn định</button>
+          <button class="st-chip" data-status="warning"><span class="pill-dot warning"></span>Chú ý</button>
+          <button class="st-chip" data-status="urgent"><span class="pill-dot urgent"></span>Gấp</button>
+          <button class="st-chip" data-status="idle"><span class="pill-dot idle"></span>Mở/Rảnh</button>
+        </div>
+        <input id="d-status-text" class="field-input" type="text" placeholder="Nội dung hiển thị trên thẻ nổi..." />
+      </div>
+
+      <!-- Staff -->
+      <div>
+        <div class="section-label">Nhân sự phụ trách</div>
+        <div id="d-staff-list" class="staff-list"></div>
+      </div>
+
+      <!-- Task List -->
+      <div>
+        <div class="section-label">
+          <span>Đầu việc / RFI trực tiếp</span>
+          <span id="d-task-count" style="font-weight:600;color:var(--accent)">0/0</span>
+        </div>
+        <div id="d-task-list" class="task-list"></div>
+      </div>
+
+      <!-- Add New QLTK Task -->
+      <div class="add-task-box">
+        <div class="section-label" style="margin-bottom:2px">Thêm đầu việc / RFI mới</div>
+        <input id="new-task-title" class="field-input" type="text" placeholder="VD: RFI-021 Chốt cao độ trần sảnh tháp A..." />
+
+        <div class="add-grid-2">
+          <select id="new-task-project" class="field-input"></select>
+          <select id="new-task-stage" class="field-input">
+            <option value="TKCS">Giai đoạn: TKCS</option>
+            <option value="TKKT" selected>Giai đoạn: TKKT</option>
+            <option value="BVTC">Giai đoạn: BVTC</option>
+            <option value="Shopdrawing">Shopdrawing</option>
+            <option value="Khác">Giai đoạn: Khác</option>
+          </select>
+        </div>
+
+        <div class="add-grid-2">
+          <select id="new-task-cat" class="field-input">
+            <option value="RFI">Loại: RFI</option>
+            <option value="Hồ sơ trình duyệt">Hồ sơ trình duyệt</option>
+            <option value="Pháp lý">Pháp lý</option>
+            <option value="Chốt phương án">Chốt phương án</option>
+            <option value="Nội bộ">Nội bộ</option>
+          </select>
+          <select id="new-task-party" class="field-input">
+            <option value="Tư vấn TK">ĐV: Tư vấn TK</option>
+            <option value="Thẩm tra">ĐV: Thẩm tra</option>
+            <option value="Nhà thầu">ĐV: Nhà thầu</option>
+            <option value="Nội bộ CĐT">ĐV: Nội bộ CĐT</option>
+            <option value="Ban QLDA">ĐV: Ban QLDA</option>
+            <option value="Cơ quan nhà nước">ĐV: Cơ quan NN</option>
+          </select>
+        </div>
+
+        <div class="add-grid-2">
+          <input id="new-task-assignee" class="field-input" type="text" placeholder="Người phụ trách" />
+          <input id="new-task-due" class="field-input" type="date" title="Hạn chót" />
+        </div>
+
+        <div class="add-task-row">
+          <input id="new-task-drive" class="field-input" type="url" placeholder="Link Google Drive hồ sơ (tùy chọn)" style="flex:1" />
+          <select id="new-task-prio" class="field-input" style="width:92px">
+            <option value="normal">Thường</option>
+            <option value="high">Gấp</option>
+          </select>
+          <button id="btn-add-task" class="btn-primary">+ Thêm</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bottom Floor Switcher & Camera Controls -->
+  <nav id="floor-switcher">
+    <div id="floor-tabs" class="floor-tabs"></div>
+    <div class="switcher-sep"></div>
+    <div class="cam-controls">
+      <button id="btn-rotate" class="cam-btn" title="Xoay góc nhìn Isometric 90°">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path>
+          <path d="M21 3v5h-5"></path>
+        </svg>
+      </button>
+      <button id="btn-reset-view" class="cam-btn" title="Đặt lại góc nhìn Isometric mặc định">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
+          <path d="M3 3v5h5"></path>
+        </svg>
+      </button>
+    </div>
+  </nav>
+
+  <div id="hint-bar">Kéo: Xoay · Cuộn: Zoom · Click phòng: Chi tiết</div>
+  <div id="toast"></div>
+
+  <!-- Data, Naming & API Sync Modal -->
+  <div id="sync-modal" class="modal-backdrop">
+    <div class="modal-card">
+      <h3>Cấu hình Công ty, Dự án & Dữ liệu</h3>
+      <p>
+        Bạn có thể tự đặt tên thật công ty & 2 dự án (chỉ lưu trên trình duyệt máy bạn để bảo mật),
+        xuất/nhập file JSON sao lưu, hoặc gắn Webhook / Supabase API ở Giai đoạn 2.
+      </p>
+
+      <div class="section-label">Tên Công ty hiển thị</div>
+      <input id="cfg-company" class="field-input" type="text" style="margin-bottom:8px" />
+
+      <div class="add-grid-2" style="margin-bottom:10px">
+        <div>
+          <div class="section-label">Tên Dự án 01</div>
+          <input id="cfg-da1" class="field-input" type="text" />
+        </div>
+        <div>
+          <div class="section-label">Tên Dự án 02</div>
+          <input id="cfg-da2" class="field-input" type="text" />
+        </div>
+      </div>
+
+      <div class="section-label">Webhook / API URL (Giai đoạn 2 · Tùy chọn)</div>
+      <input id="webhook-input" class="field-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
+
+      <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap">
+        <div style="display:flex;gap:6px">
+          <button id="btn-export-json" class="icon-btn" style="height:32px">⬇ Xuất JSON</button>
+          <button id="btn-import-json" class="icon-btn" style="height:32px">⬆ Nhập JSON</button>
+          <input id="import-json-file" type="file" accept=".json" style="display:none" />
+          <button id="btn-reset-data" class="icon-btn" style="height:32px">↺ Mặc định</button>
+        </div>
+        <div style="display:flex;gap:6px">
+          <button id="btn-close-sync" class="icon-btn" style="height:32px">Đóng</button>
+          <button id="btn-save-webhook" class="btn-primary">Lưu cấu hình</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Local Three.js (Offline-ready) -->
+  <script src="lib/three.min.js"></script>
+  <script src="lib/OrbitControls.js"></script>
+  <script src="data.js"></script>
+  <script src="office3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
