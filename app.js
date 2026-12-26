@@ -68,15 +68,23 @@
   });
 
   office3d.setTheme(isDark);
-  office3d.build(officeData);
+  try {
+    office3d.build(officeData);
+  } catch (e) {
+    console.error("3D build error:", e);
+  }
 
   // Khởi tạo giao diện
-  renderBrand();
-  renderProjectFilter();
-  renderTopKPIs();
-  renderFloorSwitcher();
-  renderFloorChatWidget();
-  bindEvents();
+  try {
+    renderBrand();
+    renderProjectFilter();
+    renderTopKPIs();
+    renderFloorSwitcher();
+    renderFloorChatWidget();
+    bindEvents();
+  } catch (e) {
+    console.error("UI init error:", e);
+  }
   initCloudSync();
 
   function initCloudSync() {
@@ -97,7 +105,8 @@
           const pass = document.getElementById("auth-pass").value;
           await window.CloudSync.signIn(email, pass);
         } catch (err) {
-          authErr.textContent = "Sai email hoặc mật khẩu (hoặc chưa tạo tài khoản trên Supabase).";
+          const detail = (err && err.message) ? ` (${err.message})` : "";
+          authErr.textContent = "Không đăng nhập được: Sai email/mật khẩu hoặc lỗi kết nối" + detail;
           authErr.classList.add("show");
         } finally {
           authBtn.disabled = false;
