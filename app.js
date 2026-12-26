@@ -67,6 +67,9 @@
     }
   });
 
+  // Khởi tạo cổng đăng nhập & đồng bộ Cloud trước để không bao giờ bị kẹt màn hình đăng nhập
+  initCloudSync();
+
   office3d.setTheme(isDark);
   try {
     office3d.build(officeData);
@@ -85,24 +88,66 @@
   } catch (e) {
     console.error("UI init error:", e);
   }
-  initCloudSync();
 
   function initCloudSync() {
     if (!window.CloudSync) return;
 
-    // Xử lý form đăng nhập
+    // Xử lý form đăng nhập, nút 👁️ Hiện mật khẩu & Quên mật khẩu
     const authForm = document.getElementById("auth-form");
     const authErr = document.getElementById("auth-err");
     const authBtn = document.getElementById("btn-auth-submit");
+    const authPass = document.getElementById("auth-pass");
+    const btnTogglePass = document.getElementById("btn-toggle-pass");
+    const btnResetPass = document.getElementById("btn-auth-reset");
+
+    if (btnTogglePass && authPass) {
+      btnTogglePass.addEventListener("click", () => {
+        const isHidden = authPass.type === "password";
+        authPass.type = isHidden ? "text" : "password";
+        btnTogglePass.textContent = isHidden ? "🙈" : "👁️";
+      });
+    }
+
+    if (btnResetPass) {
+      btnResetPass.addEventListener("click", async () => {
+        const email = (document.getElementById("auth-email").value || "").trim();
+        authErr.style.background = "#fee2e2";
+        authErr.style.color = "#b91c1c";
+        if (!email || !email.includes("@")) {
+          authErr.textContent = "Hãy nhập Email công ty của bạn vào ô phía trên trước rồi bấm Quên mật khẩu!";
+          authErr.classList.add("show");
+          document.getElementById("auth-email").focus();
+          return;
+        }
+        try {
+          await window.CloudSync.resetPassword(email);
+          authErr.style.background = "#dcfce7";
+          authErr.style.color = "#15803d";
+          authErr.textContent = `✅ Đã gửi link đặt lại mật khẩu tới ${email}! (Kiểm tra hộp thư đến hoặc thư rác Spam).`;
+          authErr.classList.add("show");
+        } catch (err) {
+          authErr.textContent = "Không gửi được email đặt lại mật khẩu: " + ((err && err.message) || "Kiểm tra lại email hoặc báo Admin QLTK cấp lại.");
+          authErr.classList.add("show");
+        }
+      });
+    }
+
     if (authForm) {
       authForm.addEventListener("submit", async (e) => {
         e.preventDefault();
+        authErr.style.background = "#fee2e2";
+        authErr.style.color = "#b91c1c";
         authErr.classList.remove("show");
+        const email = (document.getElementById("auth-email").value || "").trim();
+        const pass = authPass ? authPass.value : "";
+        if (!email || !pass) {
+          authErr.textContent = "Vui lòng nhập đầy đủ Email và Mật khẩu!";
+          authErr.classList.add("show");
+          return;
+        }
         authBtn.disabled = true;
         authBtn.textContent = "Đang đăng nhập...";
         try {
-          const email = document.getElementById("auth-email").value.trim();
-          const pass = document.getElementById("auth-pass").value;
           await window.CloudSync.signIn(email, pass);
         } catch (err) {
           const detail = (err && err.message) ? ` (${err.message})` : "";

@@ -65,6 +65,15 @@
       return data.user;
     },
 
+    async resetPassword(email) {
+      if (!client) throw new Error("Chưa kết nối máy chủ");
+      const { error } = await client.auth.resetPasswordForEmail(email, {
+        redirectTo: window.location.origin + window.location.pathname
+      });
+      if (error) throw error;
+      return true;
+    },
+
     async signOut() {
       if (!client) return;
       await client.auth.signOut();
