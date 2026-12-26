@@ -420,12 +420,12 @@ class VirtualOffice3D {
       .replace(/\[IMG:[^\]]*\]/, "🖼️ [Hình ảnh]")
       .trim();
     if (!clean) return;
-    const shortMsg = clean.length > 58 ? clean.slice(0, 56) + "…" : clean;
+    const shortMsg = clean.length > 90 ? clean.slice(0, 88) + "…" : clean;
 
-    // 1. Luôn hiện bong bóng nội dung chat ngay trên đầu người nhắn!
+    // 1. Luôn hiện bong bóng nội dung chat rõ nét ngay trên đầu người nhắn!
     const meta = this._findAvatarMeta(senderName);
     if (meta) {
-      this._spawnBubble(meta.floorId, meta.x, 1.85, meta.z, `${meta.name}: ${shortMsg}`, 5400);
+      this._spawnBubble(meta.floorId, meta.x, 1.95, meta.z, `${meta.name}: ${shortMsg}`, 9000, meta.name);
     }
 
     // 2. Chỉ đứng dậy đi khi có động từ hoạt động hoặc giao việc!
@@ -436,16 +436,39 @@ class VirtualOffice3D {
     }
   }
 
-  _spawnBubble(floorId, x, y, z, text, durationMs) {
+  _spawnBubble(floorId, x, y, z, text, durationMs, ownerName) {
+    // Nếu cùng 1 người đang có bong bóng cũ -> gỡ cái cũ để thay bằng tin nhắn mới, không bị chồng đè
+    if (ownerName) {
+      for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
+        if (this.speechBubbles[i].ownerName === ownerName) {
+          if (this.speechBubbles[i].el.parentNode) {
+            this.speechBubbles[i].el.parentNode.removeChild(this.speechBubbles[i].el);
+          }
+          this.speechBubbles.splice(i, 1);
+        }
+      }
+    }
     const el = document.createElement("div");
     el.className = "speech-bubble";
-    el.textContent = text;
+    const colonIdx = String(text || "").indexOf(": ");
+    if (colonIdx > 0 && colonIdx < 24) {
+      const whoSpan = document.createElement("span");
+      whoSpan.className = "speech-bubble-who";
+      whoSpan.textContent = text.slice(0, colonIdx);
+      const bodySpan = document.createElement("span");
+      bodySpan.textContent = text.slice(colonIdx + 2);
+      el.appendChild(whoSpan);
+      el.appendChild(bodySpan);
+    } else {
+      el.textContent = text;
+    }
     this.pillsLayer.appendChild(el);
     this.speechBubbles.push({
       el,
       floorId,
+      ownerName: ownerName || "",
       pos: new THREE.Vector3(x, y, z),
-      expiresAt: performance.now() + (durationMs || 4200)
+      expiresAt: performance.now() + (durationMs || 8500)
     });
   }
 
