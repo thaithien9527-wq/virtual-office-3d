@@ -1662,23 +1662,49 @@ body.dark .ds-reason-tag.ai {
 body.dark .ds-dest-preview {
   color: #34d399;
 }
+#doc-sort-modal .modal-card {
+  padding: 16px 18px;
+  max-height: 92vh;
+  overflow: hidden;
+  box-sizing: border-box;
+}
 #doc-sort-modal .modal-card.ds-expanded {
   width: 96vw !important;
   max-width: 96vw !important;
   height: 94vh !important;
   max-height: 94vh !important;
 }
+#doc-sort-modal .ds-table-wrap {
+  flex: 1 1 0;
+  min-height: 140px;
+  max-height: none;
+  overflow-y: auto;
+}
 #doc-sort-modal .modal-card.ds-expanded .ds-table-wrap {
+  min-height: 150px;
   max-height: none !important;
-  min-height: 320px;
+}
+#doc-sort-modal .modal-actions {
+  flex-shrink: 0;
+  margin-top: 8px !important;
+}
+#doc-sort-modal .ds-office-box {
+  flex-shrink: 0;
+  margin-top: 7px;
+  padding: 7px 10px;
 }
 .ds-gdrive-bar {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 9px;
+  padding: 5px 9px;
   border-radius: 10px;
   background: rgba(16, 185, 129, 0.08);
   border: 1px solid rgba(16, 185, 129, 0.28);
-  margin-bottom: 8px;
+  margin-bottom: 7px;
+  flex-shrink: 0;
+}
+.ds-gdrive-bar .field-input {
+  background: var(--surface-solid);
+  color: var(--text);
 }

@@ -3340,7 +3340,7 @@
 
     const dirCount = dsState.items.filter((i) => i.kind === "directory").length;
     const fileCount = total - dirCount;
-    srcLabel.innerHTML = `${dsState.isGDrive ? "☁️ Link Drive" : "📂 Nguồn"}: <b>${escapeHTML(dsState.srcName)}</b> · <b>${dirCount}</b> gói thư mục · <b>${fileCount}</b> văn bản · Chọn: <b>${selectedCount}</b>`;
+    srcLabel.innerHTML = `${dsState.isGDrive ? "☁️ Link Drive" : "📂 Nguồn"}: <b>${escapeHTML(dsState.srcName)}</b> · <b>${dirCount}</b> gói thư mục · <b>${fileCount}</b> file · Chọn: <b>${selectedCount}</b>`;
     dstLabel.textContent = dsState.isGDrive
       ? `→ Lưu thẳng lên Drive Master: ${dsState.dstPathText || "HUD405/HoSo_QLTK_Master"}`
       : dsState.dstHandle
