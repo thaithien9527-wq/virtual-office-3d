@@ -149,6 +149,9 @@
         renderProjectFilter();
         renderTopKPIs();
         applyProjectFilterVisuals();
+        if (officeData.life && officeData.life.profiles) {
+          office3d.applyLifePersonalization(officeData.life.profiles);
+        }
         if (prevRoomId && office3d.roomEntries[prevRoomId]) {
           currentRoomRef = { room: office3d.roomEntries[prevRoomId].room, floorId: prevFloorId };
           renderDrawer(currentRoomRef.room, prevFloorId);

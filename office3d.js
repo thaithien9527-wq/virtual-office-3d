@@ -576,8 +576,24 @@ class VirtualOffice3D {
       }
       if (prof.decor && prof.decor !== "none" && this.floorGroups[meta.floorId]) {
         const dg = this._buildDeskDecor3D(prof.decor);
-        const yOff = prof.decor === "cat" ? 0.02 : 0.75;
-        dg.position.set(meta.x + 0.52, yOff, meta.z + (prof.decor === "cat" ? 0.32 : 0.18));
+        // Tìm màn hình máy tính gần nhân sự này nhất để đặt đồ trang trí CHUẨN NGAY TRÊN MẶT BÀN cạnh màn hình!
+        let baseX = meta.x;
+        let baseZ = meta.z;
+        let bestD = Infinity;
+        (this.monitorHitMeshes || []).forEach((m) => {
+          if (m.userData && m.userData.roomId === meta.roomId) {
+            const d = Math.hypot(m.userData.deskX - meta.x, m.userData.deskZ - meta.z);
+            if (d < bestD) {
+              bestD = d;
+              baseX = m.userData.deskX;
+              baseZ = m.userData.deskZ;
+            }
+          }
+        });
+        const yOff = prof.decor === "cat" ? 0.02 : 0.76;
+        const offX = prof.decor === "cat" ? 0.52 : 0.42;
+        const offZ = prof.decor === "cat" ? 0.35 : 0.06;
+        dg.position.set(baseX + offX, yOff, baseZ + offZ);
         this.floorGroups[meta.floorId].add(dg);
         this.decorMeshes[meta.name] = dg;
       }
