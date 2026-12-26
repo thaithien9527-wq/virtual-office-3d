@@ -978,22 +978,31 @@
     });
 
     const tabOrder = document.getElementById("tab-cafe-order");
+    const tabWheel = document.getElementById("tab-cafe-wheel");
+    const tabGB = document.getElementById("tab-cafe-groupbuy");
     const tabChat = document.getElementById("tab-cafe-chat");
     const paneOrder = document.getElementById("pane-cafe-order");
+    const paneWheel = document.getElementById("pane-cafe-wheel");
+    const paneGB = document.getElementById("pane-cafe-groupbuy");
     const paneChat = document.getElementById("pane-cafe-chat");
-    tabOrder.addEventListener("click", () => {
-      tabOrder.classList.add("on");
-      tabChat.classList.remove("on");
-      paneOrder.style.display = "flex";
-      paneChat.style.display = "none";
-    });
-    tabChat.addEventListener("click", () => {
-      tabChat.classList.add("on");
-      tabOrder.classList.remove("on");
-      paneChat.style.display = "flex";
-      paneOrder.style.display = "none";
-      renderCafeChat();
-    });
+    const switchCafeTab = (which) => {
+      [
+        [tabOrder, paneOrder, "order"],
+        [tabWheel, paneWheel, "wheel"],
+        [tabGB, paneGB, "groupbuy"],
+        [tabChat, paneChat, "chat"]
+      ].forEach(([t, p, key]) => {
+        if (t) t.classList.toggle("on", key === which);
+        if (p) p.style.display = key === which ? "flex" : "none";
+      });
+      if (which === "chat") renderCafeChat();
+      if (which === "wheel") drawLuckyWheel();
+      if (which === "groupbuy") renderGroupBuyList();
+    };
+    tabOrder.addEventListener("click", () => switchCafeTab("order"));
+    if (tabWheel) tabWheel.addEventListener("click", () => switchCafeTab("wheel"));
+    if (tabGB) tabGB.addEventListener("click", () => switchCafeTab("groupbuy"));
+    tabChat.addEventListener("click", () => switchCafeTab("chat"));
 
     document.querySelectorAll("#drink-presets .preset-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
@@ -1247,6 +1256,9 @@
 
     // Modal Nhận & Tự động Sắp xếp Thư mục Hồ sơ
     initDocSortFeature();
+
+    // Tính năng Đời sống Văn phòng 3D (VietQR, Vòng quay, Mua chung, Trang trí 3D, Bắn tim, Họp, Nhắc uống nước, AI Soạn VB)
+    initOfficeLifeFeature();
 
     // Modal Bảng Tổng hợp & Xuất Excel
     const summaryModal = document.getElementById("summary-modal");
@@ -1686,7 +1698,10 @@
           ${o.note ? `<div style="font-size:10.5px;color:var(--text-muted)">${escapeHTML(o.note)}</div>` : ""}
         </td>
         <td>${formatVND(o.price)}</td>
-        <td style="font-weight:700;color:var(--accent)">${formatVND(o.finalPrice)}</td>
+        <td style="font-weight:700;color:var(--accent);white-space:nowrap">
+          ${formatVND(o.finalPrice)}
+          <button class="preset-chip cafe-qr-btn" data-person="${escapeHTML(o.person)}" data-drink="${escapeHTML(o.drink)}" data-amount="${o.finalPrice}" style="padding:2px 6px;font-size:10px;margin-left:4px" title="Hiện mã VietQR chuyển khoản đúng số tiền">📱 QR</button>
+        </td>
         <td style="text-align:center"><input type="checkbox" class="cafe-paid-cb" data-id="${escapeHTML(o.id)}" ${o.paid ? "checked" : ""} style="accent-color:#10b981;width:15px;height:15px;cursor:pointer" /></td>
         <td><button class="task-del cafe-del-btn" data-id="${escapeHTML(o.id)}" title="Xóa">&times;</button></td>
       </tr>
@@ -1709,6 +1724,11 @@
         officeData.cafe.orders = officeData.cafe.orders.filter((x) => x.id !== btn.dataset.id);
         saveData(false);
         renderCafeOrders();
+      });
+    });
+    tbody.querySelectorAll(".cafe-qr-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        showVietQRForOrder(btn.dataset.person, btn.dataset.drink, Number(btn.dataset.amount) || 0);
       });
     });
   }
@@ -4401,5 +4421,636 @@
     a.click();
     URL.revokeObjectURL(url);
     showToast("Đã tải script PowerShell (.ps1) chuẩn CDE 3 cấp!");
+  }
+
+  // =========================================================================
+  // ĐỜI SỐNG VĂN PHÒNG THÔNG MINH · VIETQR · VÒNG QUAY · MUA CHUNG · 3D · AI
+  // =========================================================================
+  let wheelAngle = 0;
+  let wheelSpinning = false;
+  let wheelLastWinner = "";
+  let wheelMode = "food";
+  let waterRemindTimer = null;
+
+  function ensureLifeData() {
+    ensureCafeData();
+    if (!officeData.cafe.bank) officeData.cafe.bank = { bankId: "MB", acc: "", name: "" };
+    if (!Array.isArray(officeData.cafe.groupBuys)) officeData.cafe.groupBuys = [];
+    if (!officeData.life) officeData.life = { profiles: {}, kudos: [], meetings: [] };
+    if (!officeData.life.profiles) officeData.life.profiles = {};
+    if (!Array.isArray(officeData.life.kudos)) officeData.life.kudos = [];
+    if (!Array.isArray(officeData.life.meetings)) officeData.life.meetings = [];
+  }
+
+  function showVietQRForOrder(person, drink, amount) {
+    ensureLifeData();
+    const bankId = (document.getElementById("cafe-bank-id") && document.getElementById("cafe-bank-id").value) || officeData.cafe.bank.bankId || "MB";
+    const acc = (document.getElementById("cafe-bank-acc") && document.getElementById("cafe-bank-acc").value.trim()) || officeData.cafe.bank.acc || "";
+    const accName = (document.getElementById("cafe-bank-name") && document.getElementById("cafe-bank-name").value.trim()) || officeData.cafe.bank.name || "";
+    if (!acc) {
+      showToast("⚠️ Nhập Số tài khoản nhận tiền ở thanh xanh bên dưới để tạo mã VietQR nhé!");
+      const inp = document.getElementById("cafe-bank-acc");
+      if (inp) inp.focus();
+      return;
+    }
+    const info = `${stripVN(person).toUpperCase()} CK ${stripVN(drink).slice(0, 22).toUpperCase()}`;
+    const url = `https://img.vietqr.io/image/${encodeURIComponent(bankId)}-${encodeURIComponent(acc)}-compact2.png?amount=${Math.round(amount)}&addInfo=${encodeURIComponent(info)}&accountName=${encodeURIComponent(accName)}`;
+    const box = document.getElementById("vietqr-popup");
+    document.getElementById("vietqr-img").src = url;
+    document.getElementById("vietqr-title").textContent = `💸 ${person} · ${formatVND(amount)} (${drink})`;
+    document.getElementById("vietqr-sub").textContent = `Quét bằng bất kỳ App Ngân hàng nào — tự điền sẵn ${formatVND(amount)} & nội dung "${info}"`;
+    box.style.display = "flex";
+  }
+
+  function getWheelItems() {
+    const ta = document.getElementById("wheel-items-input");
+    return String((ta && ta.value) || "")
+      .split("\n")
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
+  function drawLuckyWheel() {
+    const canvas = document.getElementById("wheel-canvas");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    const items = getWheelItems();
+    const W = canvas.width;
+    const H = canvas.height;
+    const cx = W / 2;
+    const cy = H / 2;
+    const r = Math.min(cx, cy) - 6;
+
+    ctx.clearRect(0, 0, W, H);
+    if (!items.length) return;
+
+    const palette = ["#f43f5e", "#f59e0b", "#10b981", "#3b82f6", "#8b5cf6", "#ec4899", "#06b6d4", "#84cc16", "#f97316", "#6366f1"];
+    const step = (Math.PI * 2) / items.length;
+
+    items.forEach((label, i) => {
+      const start = wheelAngle + i * step;
+      const end = start + step;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, r, start, end);
+      ctx.closePath();
+      ctx.fillStyle = palette[i % palette.length];
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#ffffff";
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(start + step / 2);
+      ctx.textAlign = "right";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 12px Inter, Arial, sans-serif";
+      const txt = label.length > 15 ? label.slice(0, 14) + "…" : label;
+      ctx.fillText(txt, r - 12, 4);
+      ctx.restore();
+    });
+
+    // Tâm vòng quay
+    ctx.beginPath();
+    ctx.arc(cx, cy, 20, 0, Math.PI * 2);
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#1e293b";
+    ctx.stroke();
+    ctx.fillStyle = "#1e293b";
+    ctx.font = "bold 11px Inter, Arial";
+    ctx.textAlign = "center";
+    ctx.fillText("GO", cx, cy + 4);
+  }
+
+  function spinLuckyWheel() {
+    if (wheelSpinning) return;
+    const items = getWheelItems();
+    if (items.length < 2) {
+      showToast("Nhập ít nhất 2 lựa chọn để quay nhé!");
+      return;
+    }
+    wheelSpinning = true;
+    const btnSpin = document.getElementById("btn-wheel-spin");
+    const btnAnn = document.getElementById("btn-wheel-announce");
+    const resEl = document.getElementById("wheel-result");
+    btnSpin.disabled = true;
+    btnAnn.disabled = true;
+    resEl.innerHTML = "🎡 Đang quay...";
+
+    const startAngle = wheelAngle;
+    const extraTurns = (5 + Math.random() * 4) * Math.PI * 2;
+    const duration = 3600;
+    const t0 = performance.now();
+
+    function frame(now) {
+      const p = Math.min(1, (now - t0) / duration);
+      const ease = 1 - Math.pow(1 - p, 3.2);
+      wheelAngle = startAngle + extraTurns * ease;
+      drawLuckyWheel();
+      if (p < 1) {
+        requestAnimationFrame(frame);
+      } else {
+        wheelSpinning = false;
+        btnSpin.disabled = false;
+        btnAnn.disabled = false;
+        // Kim chỉ ở góc -PI/2 (phía trên cùng)
+        const step = (Math.PI * 2) / items.length;
+        const norm = (((-Math.PI / 2 - wheelAngle) % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        const winIdx = Math.floor(norm / step) % items.length;
+        wheelLastWinner = items[winIdx];
+        resEl.innerHTML =
+          wheelMode === "food"
+            ? `🎉 Trưa nay chốt món: <b style="color:var(--accent);font-size:14px">${escapeHTML(wheelLastWinner)}</b>!`
+            : `🎉 Người may mắn đặt nước hôm nay: <b style="color:var(--accent);font-size:14px">${escapeHTML(wheelLastWinner)}</b>!`;
+        showToast(`🎡 Kết quả vòng quay: ${wheelLastWinner}!`);
+      }
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function renderGroupBuyList() {
+    ensureLifeData();
+    const listEl = document.getElementById("gb-list");
+    if (!listEl) return;
+    const list = officeData.cafe.groupBuys || [];
+    if (!list.length) {
+      listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:24px">Chưa có kèo mua chung nào — rủ chị em gom đơn trái cây, đặc sản quê share phí ship đi nào! 🛍️</div>`;
+      return;
+    }
+    const me = getMyChatName();
+    listEl.innerHTML = list
+      .map((g) => {
+        const joined = (g.members || []).includes(me);
+        return `
+        <div class="gb-card">
+          <div style="min-width:0;flex:1">
+            <div style="font-weight:700">🛍️ ${escapeHTML(g.title)} ${g.price ? `<span style="color:var(--accent)">· ${escapeHTML(g.price)}</span>` : ""}</div>
+            <div style="font-size:11px;color:var(--text-muted);margin-top:2px">
+              Chủ kèo: <b>${escapeHTML(g.host)}</b> ${g.deadline ? `· Chốt: ${escapeHTML(g.deadline)}` : ""} · Đã tham gia (${(g.members || []).length}): ${escapeHTML((g.members || []).join(", "))}
+            </div>
+          </div>
+          <div style="display:flex;gap:5px;flex-shrink:0">
+            <button class="preset-chip gb-join-btn ${joined ? "on" : ""}" data-id="${escapeHTML(g.id)}">${joined ? "✅ Đã ké" : "+ Ké đơn"}</button>
+            <button class="task-del gb-del-btn" data-id="${escapeHTML(g.id)}" title="Xóa">&times;</button>
+          </div>
+        </div>`;
+      })
+      .join("");
+
+    listEl.querySelectorAll(".gb-join-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        const g = officeData.cafe.groupBuys.find((x) => x.id === b.dataset.id);
+        if (!g) return;
+        g.members = g.members || [];
+        if (g.members.includes(me)) g.members = g.members.filter((x) => x !== me);
+        else g.members.push(me);
+        saveData(false);
+        renderGroupBuyList();
+      });
+    });
+    listEl.querySelectorAll(".gb-del-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        officeData.cafe.groupBuys = officeData.cafe.groupBuys.filter((x) => x.id !== b.dataset.id);
+        saveData(false);
+        renderGroupBuyList();
+      });
+    });
+  }
+
+  function renderKudosUI() {
+    ensureLifeData();
+    const kudos = officeData.life.kudos || [];
+    const boardEl = document.getElementById("kudos-board");
+    const feedEl = document.getElementById("kudos-feed");
+    if (!boardEl || !feedEl) return;
+
+    const scores = {};
+    kudos.forEach((k) => {
+      scores[k.to] = (scores[k.to] || 0) + 1;
+    });
+    const ranked = Object.entries(scores).sort((a, b) => b[1] - a[1]);
+    if (!ranked.length) {
+      boardEl.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted)">Chưa có ai được tặng tim — hãy gửi tim cảm ơn đồng nghiệp đầu tiên nhé! 💖</div>`;
+    } else {
+      const medals = ["🥇", "🥈", "🥉"];
+      boardEl.innerHTML = ranked
+        .slice(0, 6)
+        .map(
+          ([name, cnt], idx) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 8px;border-radius:8px;background:var(--surface-solid);border:1px solid var(--border);font-size:12px">
+            <span>${medals[idx] || "⭐"} <b>${escapeHTML(name)}</b></span>
+            <span style="color:#ec4899;font-weight:700">${cnt} 💖</span>
+          </div>`
+        )
+        .join("");
+    }
+
+    if (!kudos.length) {
+      feedEl.innerHTML = `<div style="font-size:11.5px;color:var(--text-muted)">Lời cảm ơn &amp; chúc mừng sinh nhật sẽ hiện ở đây.</div>`;
+    } else {
+      feedEl.innerHTML = kudos
+        .slice(0, 20)
+        .map(
+          (k) => `
+          <div style="padding:6px 8px;border-radius:8px;background:var(--surface-solid);border:1px solid var(--border);font-size:11.5px">
+            <div><b>${escapeHTML(k.from)}</b> ${escapeHTML(k.emoji)} <b>${escapeHTML(k.to)}</b> <span style="font-size:10px;color:var(--text-muted);float:right">${escapeHTML(formatDateTimeVN(k.time))}</span></div>
+            <div style="margin-top:2px">${escapeHTML(k.msg)}</div>
+          </div>`
+        )
+        .join("");
+    }
+  }
+
+  function renderMeetingsUI() {
+    ensureLifeData();
+    const listEl = document.getElementById("mt-list");
+    if (!listEl) return;
+    const list = officeData.life.meetings || [];
+    if (!list.length) {
+      listEl.innerHTML = `<div style="text-align:center;color:var(--text-muted);font-size:12px;padding:18px">Chưa có lịch đặt phòng họp nào.</div>`;
+      return;
+    }
+    listEl.innerHTML = list
+      .map(
+        (m) => `
+        <div class="gb-card">
+          <div>
+            <div style="font-weight:700">📅 ${escapeHTML(m.room)} · <span style="color:var(--accent)">${escapeHTML(m.date)} (${escapeHTML(m.time)})</span></div>
+            <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px">${escapeHTML(m.title)} · Người đặt: <b>${escapeHTML(m.by)}</b></div>
+          </div>
+          <button class="task-del mt-del-btn" data-id="${escapeHTML(m.id)}" title="Hủy lịch">&times;</button>
+        </div>`
+      )
+      .join("");
+    listEl.querySelectorAll(".mt-del-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        officeData.life.meetings = officeData.life.meetings.filter((x) => x.id !== b.dataset.id);
+        saveData(false);
+        renderMeetingsUI();
+      });
+    });
+  }
+
+  function startOrStopWaterReminder(enabled) {
+    if (waterRemindTimer) {
+      clearInterval(waterRemindTimer);
+      waterRemindTimer = null;
+    }
+    localStorage.setItem("glabim_water_remind", enabled ? "1" : "0");
+    if (!enabled) return;
+    const tips = [
+      "💧 Đến giờ uống 1 ngụm nước cho đẹp da nào chị em ơi!",
+      "🧘‍♀️ Đứng dậy vươn vai 30 giây thả lỏng cổ vai gáy nhé cả nhà!",
+      "💧 Uống một ly nước ấm để tỉnh táo chạy tiếp công việc nào!",
+      "👀 Nghỉ mắt 20 giây nhìn ra xa để đỡ mỏi mắt nhé!"
+    ];
+    waterRemindTimer = setInterval(() => {
+      const tip = tips[Math.floor(Math.random() * tips.length)];
+      showToast(tip);
+      office3d.triggerStaffSpeech(getMyChatName(), tip, { shouldWalk: false });
+    }, 90 * 60 * 1000); // 90 phút
+  }
+
+  async function generateAIWriterDraft() {
+    const apiKey = (localStorage.getItem("glabim_gemini_key") || "").trim();
+    if (!apiKey) {
+      showToast("Chưa có Gemini API Key! Vào ⚙️ Cấu hình để dán key miễn phí.");
+      return;
+    }
+    const type = document.getElementById("aiw-type").value;
+    const prompt = document.getElementById("aiw-prompt").value.trim();
+    if (!prompt) {
+      showToast("Nhập vài ý chính để AI soạn giúp bạn nhé!");
+      return;
+    }
+    const btn = document.getElementById("btn-aiw-gen");
+    const out = document.getElementById("aiw-output");
+    btn.disabled = true;
+    btn.textContent = "🤖 Đang viết...";
+    out.value = "🤖 Trợ lý AI đang soạn thảo văn bản chuẩn công sở cho bạn...";
+    try {
+      let modelNames = ["gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
+      try {
+        const lr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`);
+        if (lr.ok) {
+          const lj = await lr.json();
+          const fl = (lj.models || [])
+            .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+            .map((m) => (m.name || "").replace(/^models\//, ""))
+            .filter((n) => n && n.includes("flash") && !n.includes("tts") && !n.includes("audio"))
+            .sort()
+            .reverse();
+          if (fl.length) modelNames = [...new Set(fl.slice(0, 4))];
+        }
+      } catch (_) {}
+
+      const fullPrompt =
+        `Bạn là trợ lý hành chính & quản lý thiết kế xây dựng chuyên nghiệp tại Việt Nam.\n` +
+        `Hãy soạn một "${type}" hoàn chỉnh, lịch sự, rõ ràng, dễ hiểu bằng tiếng Việt từ ý chính sau:\n"${prompt}"\n` +
+        `Trả về trực tiếp nội dung văn bản sẵn sàng copy gửi đi (không thêm lời giải thích thừa).`;
+
+      let text = "";
+      let lastErr = "";
+      for (const m of modelNames) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: fullPrompt }] }] })
+            }
+          );
+          const json = await resp.json();
+          if (resp.ok && json && json.candidates && json.candidates[0]) {
+            text = (json.candidates[0].content.parts[0] && json.candidates[0].content.parts[0].text) || "";
+            break;
+          }
+          lastErr = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
+        } catch (e) {
+          lastErr = e.message;
+        }
+      }
+      if (!text) throw new Error(lastErr || "AI không phản hồi");
+      out.value = text.trim();
+      showToast("✅ AI đã soạn xong văn bản!");
+    } catch (err) {
+      out.value = "";
+      showToast("Lỗi AI soạn văn bản: " + ((err && err.message) || "").slice(0, 80));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "✨ AI Viết ngay";
+    }
+  }
+
+  function initOfficeLifeFeature() {
+    ensureLifeData();
+
+    // 1. VietQR bank config
+    const bankIdEl = document.getElementById("cafe-bank-id");
+    const bankAccEl = document.getElementById("cafe-bank-acc");
+    const bankNameEl = document.getElementById("cafe-bank-name");
+    if (bankIdEl && bankAccEl && bankNameEl) {
+      bankIdEl.value = officeData.cafe.bank.bankId || "MB";
+      bankAccEl.value = officeData.cafe.bank.acc || "";
+      bankNameEl.value = officeData.cafe.bank.name || "";
+      const saveBank = () => {
+        ensureLifeData();
+        officeData.cafe.bank = {
+          bankId: bankIdEl.value,
+          acc: bankAccEl.value.trim(),
+          name: bankNameEl.value.trim()
+        };
+        saveData(false);
+      };
+      bankIdEl.addEventListener("change", saveBank);
+      bankAccEl.addEventListener("input", saveBank);
+      bankNameEl.addEventListener("input", saveBank);
+    }
+    const btnQrClose = document.getElementById("btn-vietqr-close");
+    if (btnQrClose) {
+      btnQrClose.addEventListener("click", () => {
+        document.getElementById("vietqr-popup").style.display = "none";
+      });
+    }
+
+    // 2. Vòng quay may mắn "Trưa nay ăn gì / Ai đặt nước?"
+    const DEFAULT_FOODS = ["Bún đậu mắm tôm", "Cơm tấm sườn bì", "Bún chả Hà Nội", "Phở bò tái chín", "Bún bò Huế", "Mì Quảng", "Cơm văn phòng", "Gà rán / Burger"];
+    const wheelInp = document.getElementById("wheel-items-input");
+    const btnFood = document.getElementById("btn-wheel-food");
+    const btnStaff = document.getElementById("btn-wheel-staff");
+    if (wheelInp) {
+      wheelInp.value = DEFAULT_FOODS.join("\n");
+      wheelInp.addEventListener("input", drawLuckyWheel);
+    }
+    if (btnFood && btnStaff) {
+      btnFood.addEventListener("click", () => {
+        wheelMode = "food";
+        btnFood.classList.add("on");
+        btnStaff.classList.remove("on");
+        wheelInp.value = DEFAULT_FOODS.join("\n");
+        drawLuckyWheel();
+      });
+      btnStaff.addEventListener("click", () => {
+        wheelMode = "staff";
+        btnStaff.classList.add("on");
+        btnFood.classList.remove("on");
+        wheelInp.value = getAllStaffNames().join("\n");
+        drawLuckyWheel();
+      });
+    }
+    const btnSpin = document.getElementById("btn-wheel-spin");
+    if (btnSpin) btnSpin.addEventListener("click", spinLuckyWheel);
+    const btnAnn = document.getElementById("btn-wheel-announce");
+    if (btnAnn) {
+      btnAnn.addEventListener("click", () => {
+        if (!wheelLastWinner) return;
+        const msg =
+          wheelMode === "food"
+            ? `🎡 Vòng quay chốt trưa nay ăn: ${wheelLastWinner}! Ai đi cùng nào? 🍜`
+            : `🎡 Vòng quay gọi tên @${wheelLastWinner} đặt nước cho cả phòng hôm nay nha! 🧋`;
+        sendFloorChatPayload(msg);
+        showToast("Đã chốt kết quả vòng quay lên Chat tầng!");
+      });
+    }
+
+    // 3. Bảng tin Mua chung
+    const btnGbAdd = document.getElementById("btn-gb-add");
+    if (btnGbAdd) {
+      btnGbAdd.addEventListener("click", () => {
+        const title = document.getElementById("gb-title").value.trim();
+        if (!title) return;
+        ensureLifeData();
+        const me = getMyChatName();
+        officeData.cafe.groupBuys.unshift({
+          id: "gb_" + Date.now(),
+          title,
+          price: document.getElementById("gb-price").value.trim(),
+          deadline: document.getElementById("gb-deadline").value.trim(),
+          host: me,
+          members: [me]
+        });
+        document.getElementById("gb-title").value = "";
+        document.getElementById("gb-price").value = "";
+        document.getElementById("gb-deadline").value = "";
+        saveData(false);
+        renderGroupBuyList();
+        showToast("Đã đăng kèo mua chung! 🛍️");
+      });
+    }
+
+    // 4. Modal Đời sống Văn phòng 3D (#life-modal)
+    const lifeModal = document.getElementById("life-modal");
+    if (!lifeModal) return;
+
+    let selectedOutfit = "#ec4899";
+    let selectedDecor = "none";
+
+    const syncDecorFormForPerson = (name) => {
+      ensureLifeData();
+      const prof = officeData.life.profiles[name] || {};
+      selectedOutfit = prof.outfitColor || getStaffAvatarColor(name);
+      selectedDecor = prof.decor || "none";
+      document.getElementById("life-mood").value = prof.mood || "";
+      document.querySelectorAll("#life-outfit-swatches .swatch-btn").forEach((b) => {
+        b.classList.toggle("on", b.dataset.color.toLowerCase() === selectedOutfit.toLowerCase());
+      });
+      document.querySelectorAll("#life-decor-grid .decor-card").forEach((b) => {
+        b.classList.toggle("on", b.dataset.decor === selectedDecor);
+      });
+    };
+
+    const switchLifeTab = (which) => {
+      [
+        ["tab-life-decor", "pane-life-decor", "decor"],
+        ["tab-life-kudos", "pane-life-kudos", "kudos"],
+        ["tab-life-meeting", "pane-life-meeting", "meeting"],
+        ["tab-life-ai", "pane-life-ai", "ai"]
+      ].forEach(([tid, pid, key]) => {
+        const t = document.getElementById(tid);
+        const p = document.getElementById(pid);
+        if (t) t.classList.toggle("on", key === which);
+        if (p) p.style.display = key === which ? "flex" : "none";
+      });
+      if (which === "kudos") renderKudosUI();
+      if (which === "meeting") renderMeetingsUI();
+    };
+
+    document.getElementById("tab-life-decor").addEventListener("click", () => switchLifeTab("decor"));
+    document.getElementById("tab-life-kudos").addEventListener("click", () => switchLifeTab("kudos"));
+    document.getElementById("tab-life-meeting").addEventListener("click", () => switchLifeTab("meeting"));
+    document.getElementById("tab-life-ai").addEventListener("click", () => switchLifeTab("ai"));
+
+    document.getElementById("btn-life").addEventListener("click", () => {
+      const names = getAllStaffNames();
+      const opts = names.map((n) => `<option value="${escapeHTML(n)}">${escapeHTML(n)}</option>`).join("");
+      const pSel = document.getElementById("life-person");
+      const kSel = document.getElementById("kudos-to");
+      pSel.innerHTML = opts;
+      kSel.innerHTML = opts;
+      const me = getMyChatName();
+      const matched = names.find((n) => n.toLowerCase() === me.toLowerCase());
+      if (matched) pSel.value = matched;
+      const other = names.find((n) => n.toLowerCase() !== me.toLowerCase());
+      if (other) kSel.value = other;
+
+      syncDecorFormForPerson(pSel.value);
+      document.getElementById("mt-date").value = new Date().toISOString().slice(0, 10);
+      document.getElementById("cb-water-remind").checked = localStorage.getItem("glabim_water_remind") === "1";
+      switchLifeTab("decor");
+      lifeModal.classList.add("open");
+    });
+
+    document.getElementById("life-person").addEventListener("change", (e) => syncDecorFormForPerson(e.target.value));
+    document.getElementById("btn-close-life").addEventListener("click", () => lifeModal.classList.remove("open"));
+    lifeModal.addEventListener("click", (e) => {
+      if (e.target === lifeModal) lifeModal.classList.remove("open");
+    });
+
+    document.querySelectorAll("#life-outfit-swatches .swatch-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedOutfit = b.dataset.color;
+        document.querySelectorAll("#life-outfit-swatches .swatch-btn").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on");
+      });
+    });
+    document.querySelectorAll("#life-decor-grid .decor-card").forEach((b) => {
+      b.addEventListener("click", () => {
+        selectedDecor = b.dataset.decor;
+        document.querySelectorAll("#life-decor-grid .decor-card").forEach((x) => x.classList.remove("on"));
+        b.classList.add("on");
+      });
+    });
+
+    document.getElementById("btn-life-save-decor").addEventListener("click", () => {
+      ensureLifeData();
+      const name = document.getElementById("life-person").value;
+      const mood = document.getElementById("life-mood").value;
+      officeData.life.profiles[name] = {
+        outfitColor: selectedOutfit,
+        decor: selectedDecor,
+        mood
+      };
+      office3d.applyLifePersonalization(officeData.life.profiles);
+      saveData(false);
+      lifeModal.classList.remove("open");
+      showToast(`✨ Đã cập nhật góc làm việc 3D cho ${name}!`);
+    });
+
+    // Bắn tim / Tặng hoa cảm ơn 3D
+    document.getElementById("btn-kudos-send").addEventListener("click", () => {
+      ensureLifeData();
+      const from = getMyChatName();
+      const to = document.getElementById("kudos-to").value;
+      const emoji = document.getElementById("kudos-type").value;
+      const msg = document.getElementById("kudos-msg").value.trim() || "Cảm ơn bạn rất nhiều! 💖";
+      officeData.life.kudos.unshift({
+        id: "k_" + Date.now(),
+        from,
+        to,
+        emoji,
+        msg,
+        time: new Date().toISOString()
+      });
+      if (officeData.life.kudos.length > 60) officeData.life.kudos.pop();
+      document.getElementById("kudos-msg").value = "";
+      saveData(false);
+      renderKudosUI();
+      lifeModal.classList.remove("open");
+      office3d.triggerKudosEffect(from, to, emoji, msg);
+      sendFloorChatPayload(`${emoji} Gửi @${to}: ${msg}`);
+      showToast(`Đã gửi ${emoji} tới ${to}!`);
+    });
+
+    // Đặt lịch phòng họp
+    document.getElementById("btn-mt-add").addEventListener("click", () => {
+      ensureLifeData();
+      const title = document.getElementById("mt-title").value.trim();
+      const date = document.getElementById("mt-date").value;
+      const time = document.getElementById("mt-time").value.trim() || "09:00 - 10:00";
+      const room = document.getElementById("mt-room").value;
+      if (!title) {
+        showToast("Nhập nội dung cuộc họp nhé!");
+        return;
+      }
+      officeData.life.meetings.unshift({
+        id: "mt_" + Date.now(),
+        room,
+        date,
+        time,
+        title,
+        by: getMyChatName()
+      });
+      document.getElementById("mt-title").value = "";
+      saveData(false);
+      renderMeetingsUI();
+      showToast(`📅 Đã đặt lịch ${room} (${date} · ${time})!`);
+    });
+
+    // Nhắc uống nước & giãn cơ
+    const cbWater = document.getElementById("cb-water-remind");
+    cbWater.addEventListener("change", () => {
+      startOrStopWaterReminder(cbWater.checked);
+      showToast(cbWater.checked ? "💧 Đã bật nhắc uống nước & giãn cơ mỗi 90 phút!" : "Đã tắt nhắc uống nước.");
+    });
+    document.getElementById("btn-water-test").addEventListener("click", () => {
+      const tip = "💧 Uống 1 ngụm nước cho đẹp da & thả lỏng cổ vai gáy nào chị em ơi!";
+      showToast(tip);
+      office3d.triggerStaffSpeech(getMyChatName(), tip, { shouldWalk: false });
+    });
+    if (localStorage.getItem("glabim_water_remind") === "1") {
+      startOrStopWaterReminder(true);
+    }
+
+    // AI Soạn Văn bản
+    document.getElementById("btn-aiw-gen").addEventListener("click", generateAIWriterDraft);
+    document.getElementById("btn-aiw-copy").addEventListener("click", () => {
+      const val = document.getElementById("aiw-output").value.trim();
+      if (!val) return;
+      navigator.clipboard.writeText(val).then(() => showToast("📋 Đã copy văn bản!"));
+    });
   }
 })();

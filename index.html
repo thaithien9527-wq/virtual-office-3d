@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261226_14" />
+  <link rel="stylesheet" href="styles.css?v=20261226_15" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -44,7 +44,8 @@
         <button id="btn-zalo" class="icon-btn" title="Nhập nhanh đầu việc từ tin nhắn hoặc chụp cửa sổ Zalo">✨ Zalo</button>
         <button id="btn-doc-sort" class="icon-btn" title="Nhận thư mục hồ sơ & tự động phân loại, sắp xếp file vào cây thư mục chuẩn">📁 Nhận hồ sơ</button>
         <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Báo cáo Excel">📊 Báo cáo</button>
-        <button id="btn-cafe" class="icon-btn sq" title="Góc Cà phê · Order nước, Chia tiền & Chat vui">☕</button>
+        <button id="btn-cafe" class="icon-btn sq" title="Góc Cà phê · Order nước, VietQR, Vòng quay Ăn gì & Mua chung">☕</button>
+        <button id="btn-life" class="icon-btn" title="Đời sống Văn phòng · Trang trí 3D, Bắn tim, Phòng họp & AI Soạn văn bản">🌸 Đời sống</button>
         <span class="tool-sep"></span>
         <button id="btn-pills-mode" class="icon-btn" title="Đổi kiểu nhãn phòng: Gọn / Đầy đủ / Ẩn">🏷 Gọn</button>
         <button id="btn-sync" class="icon-btn sq" title="Cấu hình Công ty, API Key & Xuất/Nhập dữ liệu">⚙️</button>
@@ -235,16 +236,18 @@
 
   <!-- Cafe Order, Split Bill & Office Chat Modal -->
   <div id="cafe-modal" class="modal-backdrop">
-    <div class="modal-card wide" style="width:740px">
+    <div class="modal-card wide" style="width:790px">
       <div class="modal-head">
         <div>
-          <h3 style="margin:0">☕ Góc Cà phê · Order nước &amp; Tám chuyện</h3>
-          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Đặt nước chung, tự chia tiền ship/giảm giá &amp; nhắn tin hiện bong bóng ngay trên 3D</div>
+          <h3 style="margin:0">☕ Góc Cà phê · Order nước, VietQR, Ăn gì &amp; Mua chung</h3>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Đặt nước chung tạo mã VietQR · Quay chọn món trưa · Rủ mua chung share ship</div>
         </div>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <div class="modal-tabs">
-            <button id="tab-cafe-order" class="modal-tab on">🧋 Order &amp; Chia tiền</button>
-            <button id="tab-cafe-chat" class="modal-tab">💬 Chat Góc Cà phê</button>
+            <button id="tab-cafe-order" class="modal-tab on">🧋 Order &amp; QR</button>
+            <button id="tab-cafe-wheel" class="modal-tab">🎡 Ăn gì?</button>
+            <button id="tab-cafe-groupbuy" class="modal-tab">🛍️ Mua chung</button>
+            <button id="tab-cafe-chat" class="modal-tab">💬 Chat</button>
           </div>
           <button id="btn-close-cafe" class="close-btn">&times;</button>
         </div>
@@ -312,6 +315,36 @@
           <div style="font-weight:700;color:var(--accent)" id="cafe-total-text">Tổng bill: 0đ</div>
         </div>
 
+        <!-- Cấu hình tài khoản VietQR người đặt nước -->
+        <div class="vietqr-cfg-bar">
+          <span style="font-size:11px;font-weight:700;white-space:nowrap">💸 TK nhận VietQR:</span>
+          <select id="cafe-bank-id" class="field-input" style="width:120px;padding:4px 6px;font-size:11px">
+            <option value="MB">MB Bank</option>
+            <option value="VCB">Vietcombank</option>
+            <option value="TCB">Techcombank</option>
+            <option value="ACB">ACB</option>
+            <option value="BIDV">BIDV</option>
+            <option value="ICB">VietinBank</option>
+            <option value="TPB">TPBank</option>
+            <option value="VPB">VPBank</option>
+            <option value="STB">Sacombank</option>
+            <option value="VIB">VIB</option>
+            <option value="OCB">OCB</option>
+          </select>
+          <input id="cafe-bank-acc" class="field-input" type="text" placeholder="Số tài khoản..." style="width:140px;padding:4px 7px;font-size:11px" />
+          <input id="cafe-bank-name" class="field-input" type="text" placeholder="Tên chủ TK (không dấu)..." style="flex:1;min-width:120px;padding:4px 7px;font-size:11px" />
+        </div>
+
+        <!-- Hộp hiển thị mã VietQR khi bấm nút QR từng người -->
+        <div id="vietqr-popup" class="vietqr-popup" style="display:none">
+          <img id="vietqr-img" alt="Mã VietQR" />
+          <div style="flex:1;min-width:180px">
+            <div id="vietqr-title" style="font-weight:700;font-size:13px;margin-bottom:4px">Quét mã VietQR</div>
+            <div id="vietqr-sub" style="font-size:11.5px;color:var(--text-muted);margin-bottom:8px">Mở App ngân hàng quét mã là tự điền đúng số tiền!</div>
+            <button id="btn-vietqr-close" class="icon-btn" style="height:28px;font-size:11px">Đóng QR</button>
+          </div>
+        </div>
+
         <div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap">
           <button id="btn-cafe-clear" class="icon-btn" style="height:34px">🧹 Tạo kèo mới</button>
           <div style="display:flex;gap:6px;flex-wrap:wrap">
@@ -328,6 +361,192 @@
           <select id="chat-sender" class="field-input" style="width:140px"></select>
           <input id="chat-input" class="field-input" type="text" placeholder="Nhắn gì đó vui vui (sẽ hiện bong bóng ngay trên góc Cà phê 3D)..." style="flex:1" />
           <button id="btn-chat-send" class="btn-primary">Gửi 💬</button>
+        </div>
+      </div>
+
+      <!-- Pane 3: Vòng quay May mắn (Trưa nay ăn gì? / Ai đặt nước?) -->
+      <div id="pane-cafe-wheel" style="display:none;flex-direction:column;gap:10px;flex:1;min-height:0">
+        <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;justify-content:center">
+          <div class="wheel-stage">
+            <div class="wheel-pointer">▼</div>
+            <canvas id="wheel-canvas" width="270" height="270"></canvas>
+          </div>
+          <div style="flex:1;min-width:240px;display:flex;flex-direction:column;gap:8px">
+            <div class="section-label">Chọn chế độ vòng quay</div>
+            <div style="display:flex;gap:6px">
+              <button id="btn-wheel-food" class="preset-chip on" style="padding:6px 12px">🍜 Trưa nay ăn gì?</button>
+              <button id="btn-wheel-staff" class="preset-chip" style="padding:6px 12px">🧋 Ai đặt nước hôm nay?</button>
+            </div>
+            <div class="section-label" style="margin-top:4px">Danh sách lựa chọn (mỗi dòng 1 mục)</div>
+            <textarea id="wheel-items-input" class="field-input" rows="5" style="resize:vertical;font-size:12px"></textarea>
+            <div id="wheel-result" class="wheel-result">Bấm <b>🎯 Quay ngay</b> để xem hôm nay chốt món gì!</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button id="btn-wheel-spin" class="btn-primary" style="flex:1">🎯 Quay ngay!</button>
+              <button id="btn-wheel-announce" class="icon-btn" style="height:34px" disabled>📢 Chốt lên Chat tầng</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Pane 4: Bảng tin Rủ Mua chung / Đặc sản quê -->
+      <div id="pane-cafe-groupbuy" style="display:none;flex-direction:column;gap:9px;flex:1;min-height:0">
+        <div style="display:grid;grid-template-columns:1.4fr 100px 115px auto;gap:6px">
+          <input id="gb-title" class="field-input" type="text" placeholder="Rủ mua chung món gì? (VD: Xoài cát Hòa Lộc, Bánh tráng trộn...)" />
+          <input id="gb-price" class="field-input" type="text" placeholder="Giá (VD: 45k/kg)" />
+          <input id="gb-deadline" class="field-input" type="text" placeholder="Chốt (VD: 15h)" />
+          <button id="btn-gb-add" class="btn-primary">+ Đăng kèo</button>
+        </div>
+        <div id="gb-list" class="gb-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Đời sống Văn phòng 3D · Cá nhân hóa, Bắn tim, Phòng họp & AI Soạn văn bản -->
+  <div id="life-modal" class="modal-backdrop">
+    <div class="modal-card wide" style="width:820px;max-height:90vh;display:flex;flex-direction:column">
+      <div class="modal-head">
+        <div>
+          <h3 style="margin:0">🌸 Đời sống Văn phòng Thông minh · 3D &amp; AI</h3>
+          <div style="font-size:12px;color:var(--text-muted);margin-top:2px">Trang trí góc bàn 3D · Bắn tim cảm ơn · Đặt lịch họp · Nhắc uống nước · AI soạn văn bản</div>
+        </div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <div class="modal-tabs">
+            <button id="tab-life-decor" class="modal-tab on">👗 Bàn &amp; Mood 3D</button>
+            <button id="tab-life-kudos" class="modal-tab">💖 Bắn tim &amp; Hoa</button>
+            <button id="tab-life-meeting" class="modal-tab">📅 Họp &amp; Sức khỏe</button>
+            <button id="tab-life-ai" class="modal-tab">✍️ AI Soạn VB</button>
+          </div>
+          <button id="btn-close-life" class="close-btn">&times;</button>
+        </div>
+      </div>
+
+      <!-- Tab 1: Trang trí nhân vật, bàn làm việc 3D & Tâm trạng (Mood) -->
+      <div id="pane-life-decor" style="display:flex;flex-direction:column;gap:10px;overflow-y:auto">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div>
+            <div class="section-label">Chọn nhân vật của bạn</div>
+            <select id="life-person" class="field-input"></select>
+          </div>
+          <div>
+            <div class="section-label">Tâm trạng / Trạng thái hôm nay (Mood trên đầu 3D)</div>
+            <select id="life-mood" class="field-input">
+              <option value="">✨ Bình thường (Ẩn mood)</option>
+              <option value="🌸 Hôm nay vui quá">🌸 Hôm nay vui quá</option>
+              <option value="🔥 Đang chạy deadline">🔥 Đang chạy deadline</option>
+              <option value="🧋 Cần 1 ly trà sữa">🧋 Cần 1 ly trà sữa</option>
+              <option value="🎧 Tập trung · Đừng làm phiền">🎧 Tập trung · Đừng làm phiền</option>
+              <option value="🎂 Hôm nay sinh nhật mình!">🎂 Hôm nay sinh nhật mình!</option>
+              <option value="🚗 Đang đi công tác">🚗 Đang đi công tác</option>
+              <option value="🏖️ Đang nghỉ phép">🏖️ Đang nghỉ phép</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">👗 Đổi màu trang phục (Áo / Váy công sở trên 3D)</div>
+          <div id="life-outfit-swatches" class="life-swatches">
+            <button type="button" class="swatch-btn" data-color="#ec4899" style="background:#ec4899" title="Hồng pastel"></button>
+            <button type="button" class="swatch-btn" data-color="#8b5cf6" style="background:#8b5cf6" title="Tím lavender"></button>
+            <button type="button" class="swatch-btn" data-color="#2563eb" style="background:#2563eb" title="Xanh dương"></button>
+            <button type="button" class="swatch-btn" data-color="#059669" style="background:#059669" title="Xanh ngọc"></button>
+            <button type="button" class="swatch-btn" data-color="#f59e0b" style="background:#f59e0b" title="Vàng mật ong"></button>
+            <button type="button" class="swatch-btn" data-color="#ef4444" style="background:#ef4444" title="Đỏ ruby"></button>
+            <button type="button" class="swatch-btn" data-color="#0891b2" style="background:#0891b2" title="Xanh biển"></button>
+            <button type="button" class="swatch-btn" data-color="#334155" style="background:#334155" title="Đen thanh lịch"></button>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">🪴 Đồ trang trí đặt ngay trên bàn làm việc 3D của bạn</div>
+          <div id="life-decor-grid" class="life-decor-grid">
+            <button type="button" class="decor-card" data-decor="none">✨ Không trang trí</button>
+            <button type="button" class="decor-card" data-decor="tulip">💐 Lọ hoa Tulip</button>
+            <button type="button" class="decor-card" data-decor="succulent">🪴 Chậu Sen đá</button>
+            <button type="button" class="decor-card" data-decor="boba">🧋 Ly Trà sữa</button>
+            <button type="button" class="decor-card" data-decor="cat">🐱 Bé Mèo con</button>
+            <button type="button" class="decor-card" data-decor="cake">🎂 Bánh kem Sinh nhật</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px">
+          <button id="btn-life-save-decor" class="btn-primary">✨ Áp dụng lên Văn phòng 3D</button>
+        </div>
+      </div>
+
+      <!-- Tab 2: Bắn tim / Tặng hoa cảm ơn đồng nghiệp & Bảng xếp hạng Ngôi sao -->
+      <div id="pane-life-kudos" style="display:none;flex-direction:column;gap:10px;overflow-y:auto">
+        <div style="display:grid;grid-template-columns:155px 155px 1fr auto;gap:6px">
+          <select id="kudos-to" class="field-input"></select>
+          <select id="kudos-type" class="field-input">
+            <option value="💖">💖 Bắn tim cảm ơn</option>
+            <option value="🌹">🌹 Tặng hoa hồng</option>
+            <option value="👏">👏 Khen ngợi xuất sắc</option>
+            <option value="🎂">🎂 Chúc mừng Sinh nhật</option>
+            <option value="🎆">🎆 Pháo hoa ăn mừng</option>
+          </select>
+          <input id="kudos-msg" class="field-input" type="text" placeholder="Lời nhắn gửi (VD: Cảm ơn chị duyệt hồ sơ siêu nhanh ạ!)" />
+          <button id="btn-kudos-send" class="btn-primary">🚀 Gửi hiệu ứng 3D</button>
+        </div>
+
+        <div style="display:grid;grid-template-columns:1fr 1.2fr;gap:10px;min-height:0">
+          <div class="life-box">
+            <div class="section-label">⭐ Ngôi sao thân thiện của tháng</div>
+            <div id="kudos-board" style="display:flex;flex-direction:column;gap:5px"></div>
+          </div>
+          <div class="life-box">
+            <div class="section-label">💌 Lời cảm ơn &amp; Chúc mừng gần đây</div>
+            <div id="kudos-feed" style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Đặt lịch Phòng họp & Nhắc uống nước chăm sóc sức khỏe -->
+      <div id="pane-life-meeting" style="display:none;flex-direction:column;gap:10px;overflow-y:auto">
+        <div class="life-box" style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;background:rgba(14,165,233,0.08);border-color:rgba(14,165,233,0.28)">
+          <div>
+            <div style="font-weight:700;font-size:12.5px">💧 Chế độ Nhắc uống nước &amp; Giãn cơ văn phòng (mỗi 90 phút)</div>
+            <div style="font-size:11px;color:var(--text-muted)">Tự động hiện thông báo dễ thương nhắc chị em uống nước đẹp da &amp; thả lỏng cổ vai gáy</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <button id="btn-water-test" class="icon-btn" style="height:28px;font-size:11px">💧 Thử nhắc ngay</button>
+            <label style="display:flex;align-items:center;gap:5px;font-size:12px;font-weight:700;cursor:pointer">
+              <input id="cb-water-remind" type="checkbox" style="accent-color:var(--accent)" /> Bật nhắc
+            </label>
+          </div>
+        </div>
+
+        <div>
+          <div class="section-label">📅 Đặt lịch Phòng họp (tránh trùng giờ)</div>
+          <div style="display:grid;grid-template-columns:145px 125px 115px 1fr auto;gap:6px">
+            <select id="mt-room" class="field-input">
+              <option value="Phòng Họp Tầng 1">Phòng Họp Tầng 1</option>
+              <option value="Phòng Họp Lãnh đạo (T3)">Phòng Họp Lãnh đạo</option>
+              <option value="Phòng Khách VIP (T3)">Phòng Khách VIP</option>
+            </select>
+            <input id="mt-date" class="field-input" type="date" />
+            <input id="mt-time" class="field-input" type="text" placeholder="09:00 - 10:30" />
+            <input id="mt-title" class="field-input" type="text" placeholder="Nội dung cuộc họp..." />
+            <button id="btn-mt-add" class="btn-primary">+ Đặt lịch</button>
+          </div>
+        </div>
+        <div id="mt-list" class="gb-list" style="max-height:210px"></div>
+      </div>
+
+      <!-- Tab 4: Trợ lý AI Soạn nhanh Email / Công văn / Biên bản họp -->
+      <div id="pane-life-ai" style="display:none;flex-direction:column;gap:9px;overflow-y:auto">
+        <div style="display:grid;grid-template-columns:180px 1fr auto;gap:6px">
+          <select id="aiw-type" class="field-input">
+            <option value="Email chuyên nghiệp">📧 Email chuyên nghiệp</option>
+            <option value="Công văn / Văn bản gửi đối tác">📄 Công văn gửi đối tác</option>
+            <option value="Biên bản họp ngắn gọn">📝 Biên bản họp</option>
+            <option value="Thông báo nội bộ dễ thương">📢 Thông báo nội bộ</option>
+          </select>
+          <input id="aiw-prompt" class="field-input" type="text" placeholder="Gõ ý chính (VD: Nhắc TVTK HUNI nộp bản vẽ Kết cấu TKKT trước 17h thứ 6 tuần này)..." />
+          <button id="btn-aiw-gen" class="btn-primary">✨ AI Viết ngay</button>
+        </div>
+        <textarea id="aiw-output" class="field-input" rows="9" placeholder="Nội dung AI soạn sẵn sẽ hiện ở đây — bạn có thể chỉnh nhẹ rồi bấm Copy gửi ngay..." style="resize:vertical;font-size:12.5px;line-height:1.5"></textarea>
+        <div style="display:flex;justify-content:flex-end;gap:8px">
+          <button id="btn-aiw-copy" class="btn-primary">📋 Copy nội dung</button>
         </div>
       </div>
     </div>
@@ -833,9 +1052,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261226_14"></script>
-  <script src="office3d.js?v=20261226_14"></script>
-  <script src="supabase_sync.js?v=20261226_14"></script>
-  <script src="app.js?v=20261226_14"></script>
+  <script src="data.js?v=20261226_15"></script>
+  <script src="office3d.js?v=20261226_15"></script>
+  <script src="supabase_sync.js?v=20261226_15"></script>
+  <script src="app.js?v=20261226_15"></script>
 </body>
 </html>

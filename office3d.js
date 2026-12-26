@@ -21,6 +21,8 @@ class VirtualOffice3D {
     this.seatedAvatars = {}; // staffName -> avatarGroup
     this.seatedAvatarMeta = {}; // staffName -> { name, floorId, roomId, x, y, z }
     this.monitorHitMeshes = []; // clickable 3D computer monitors
+    this.decorMeshes = {}; // staffName -> THREE.Group
+    this.moodBadges = []; // { el, floorId, pos }
     this.animatedRings = [];
     this.walkers = [];
     this.speechBubbles = [];
@@ -266,6 +268,8 @@ class VirtualOffice3D {
     this.seatedAvatars = {};
     this.seatedAvatarMeta = {};
     this.monitorHitMeshes = [];
+    this.decorMeshes = {};
+    this.moodBadges = [];
     this.animatedRings = [];
 
     const floorSpacing = 5.4;
@@ -301,6 +305,11 @@ class VirtualOffice3D {
 
     // Khởi tạo nhân sự đi dạo giao lưu trên Tầng 1 (sang phòng nhau nói chuyện & ra góc Cà phê)
     this._initOfficeWalkers();
+
+    // Áp dụng cá nhân hóa nhân vật, đồ trang trí bàn 3D & Mood nếu có
+    if (data.life && data.life.profiles) {
+      this.applyLifePersonalization(data.life.profiles);
+    }
 
     this.setFloor(this.activeFloor, true);
   }
@@ -470,6 +479,169 @@ class VirtualOffice3D {
       pos: new THREE.Vector3(x, y, z),
       expiresAt: performance.now() + (durationMs || 8500)
     });
+  }
+
+  _buildDeskDecor3D(type) {
+    const g = new THREE.Group();
+    if (type === "tulip") {
+      const vase = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }));
+      vase.position.y = 0.08;
+      g.add(vase);
+      const stemMat = new THREE.MeshStandardMaterial({ color: 0x16a34a });
+      const flowerCols = [0xf43f5e, 0xec4899, 0xfbbf24];
+      [-0.03, 0, 0.03].forEach((ox, i) => {
+        const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.16, 6), stemMat);
+        stem.position.set(ox, 0.2, (i - 1) * 0.02);
+        g.add(stem);
+        const bud = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 8), new THREE.MeshStandardMaterial({ color: flowerCols[i] }));
+        bud.position.set(ox, 0.29, (i - 1) * 0.02);
+        g.add(bud);
+      });
+    } else if (type === "succulent") {
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.12, 10), new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.7 }));
+      pot.position.y = 0.06;
+      g.add(pot);
+      const leaf = new THREE.Mesh(new THREE.DodecahedronGeometry(0.09, 0), new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.5 }));
+      leaf.position.y = 0.15;
+      g.add(leaf);
+    } else if (type === "boba") {
+      const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.042, 0.16, 10), new THREE.MeshStandardMaterial({ color: 0xfde68a, roughness: 0.3 }));
+      cup.position.y = 0.08;
+      g.add(cup);
+      const straw = new THREE.Mesh(new THREE.CylinderGeometry(0.009, 0.009, 0.22, 6), new THREE.MeshStandardMaterial({ color: 0x1e293b }));
+      straw.position.set(0.015, 0.14, 0);
+      straw.rotation.z = -0.18;
+      g.add(straw);
+    } else if (type === "cat") {
+      const catMat = new THREE.MeshStandardMaterial({ color: 0xfb923c, roughness: 0.65 });
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), catMat);
+      body.scale.set(1, 0.9, 1.25);
+      body.position.y = 0.1;
+      g.add(body);
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 8), catMat);
+      head.position.set(0, 0.22, 0.07);
+      g.add(head);
+      [-0.045, 0.045].forEach((ex) => {
+        const ear = new THREE.Mesh(new THREE.ConeGeometry(0.028, 0.06, 4), catMat);
+        ear.position.set(ex, 0.3, 0.07);
+        g.add(ear);
+      });
+    } else if (type === "cake") {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 0.11, 14), new THREE.MeshStandardMaterial({ color: 0xfbcfe8, roughness: 0.4 }));
+      base.position.y = 0.055;
+      g.add(base);
+      const icing = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.03, 14), new THREE.MeshStandardMaterial({ color: 0xffffff }));
+      icing.position.y = 0.115;
+      g.add(icing);
+      const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.09, 6), new THREE.MeshStandardMaterial({ color: 0x3b82f6 }));
+      candle.position.y = 0.17;
+      g.add(candle);
+      const flame = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), new THREE.MeshBasicMaterial({ color: 0xfacc15 }));
+      flame.position.y = 0.23;
+      g.add(flame);
+    }
+    return g;
+  }
+
+  applyLifePersonalization(profiles) {
+    if (!profiles) return;
+    // Xóa mood badges cũ
+    (this.moodBadges || []).forEach((b) => {
+      if (b.el && b.el.parentNode) b.el.parentNode.removeChild(b.el);
+    });
+    this.moodBadges = [];
+
+    Object.keys(profiles).forEach((name) => {
+      const prof = profiles[name];
+      if (!prof) return;
+      const meta = this._findAvatarMeta(name);
+      if (!meta) return;
+
+      // 1. Đổi màu áo/váy 3D
+      if (prof.outfitColor && this.seatedAvatars[meta.name]) {
+        const av = this.seatedAvatars[meta.name];
+        const col = new THREE.Color(prof.outfitColor);
+        av.traverse((obj) => {
+          if (obj.isMesh && obj.userData && obj.userData.isOutfit) {
+            obj.material = obj.material.clone();
+            obj.material.color.copy(col);
+          }
+        });
+      }
+
+      // 2. Đặt đồ trang trí 3D bên cạnh/trên bàn làm việc
+      if (this.decorMeshes[meta.name] && this.decorMeshes[meta.name].parent) {
+        this.decorMeshes[meta.name].parent.remove(this.decorMeshes[meta.name]);
+        delete this.decorMeshes[meta.name];
+      }
+      if (prof.decor && prof.decor !== "none" && this.floorGroups[meta.floorId]) {
+        const dg = this._buildDeskDecor3D(prof.decor);
+        const yOff = prof.decor === "cat" ? 0.02 : 0.75;
+        dg.position.set(meta.x + 0.52, yOff, meta.z + (prof.decor === "cat" ? 0.32 : 0.18));
+        this.floorGroups[meta.floorId].add(dg);
+        this.decorMeshes[meta.name] = dg;
+      }
+
+      // 3. Hiển thị Mood badge nhỏ trên đầu nhân sự
+      if (prof.mood) {
+        const el = document.createElement("div");
+        el.className = "mood-badge-3d";
+        el.textContent = prof.mood;
+        this.pillsLayer.appendChild(el);
+        this.moodBadges.push({
+          el,
+          floorId: meta.floorId,
+          pos: new THREE.Vector3(meta.x, 1.55, meta.z)
+        });
+      }
+    });
+  }
+
+  _projectWorldToScreen(floorId, x, y, z) {
+    const fGroup = this.floorGroups[floorId];
+    if (!fGroup) return null;
+    const v = new THREE.Vector3(x, y + fGroup.position.y, z);
+    v.project(this.camera);
+    const rect = this.canvas.getBoundingClientRect();
+    return {
+      x: rect.left + (v.x * 0.5 + 0.5) * rect.width,
+      y: rect.top + (-v.y * 0.5 + 0.5) * rect.height
+    };
+  }
+
+  triggerKudosEffect(fromName, toName, emoji, msg) {
+    const toMeta = this._findAvatarMeta(toName);
+    const fromMeta = this._findAvatarMeta(fromName) || toMeta;
+    if (!toMeta) return;
+
+    const pFrom = this._projectWorldToScreen(fromMeta.floorId, fromMeta.x, 1.5, fromMeta.z);
+    const pTo = this._projectWorldToScreen(toMeta.floorId, toMeta.x, 1.5, toMeta.z);
+    if (pFrom && pTo) {
+      const count = emoji === "🎆" || emoji === "🎂" ? 12 : 8;
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          const el = document.createElement("div");
+          el.className = "kudos-fly-particle";
+          el.textContent = emoji || "💖";
+          el.style.left = `${pFrom.x + (Math.random() - 0.5) * 30}px`;
+          el.style.top = `${pFrom.y + (Math.random() - 0.5) * 20}px`;
+          el.style.opacity = "1";
+          document.body.appendChild(el);
+          requestAnimationFrame(() => {
+            const dx = pTo.x - pFrom.x + (Math.random() - 0.5) * 70;
+            const dy = pTo.y - pFrom.y - 40 - Math.random() * 60;
+            el.style.transform = `translate(${dx}px, ${dy}px) scale(${1.1 + Math.random() * 0.5})`;
+            el.style.opacity = "0";
+          });
+          setTimeout(() => {
+            if (el.parentNode) el.parentNode.removeChild(el);
+          }, 1350);
+        }, i * 90);
+      }
+    }
+
+    const bubbleTxt = `${fromName} ${emoji} ${toMeta.name}: ${msg || "Cảm ơn nhiều ạ!"}`;
+    this._spawnBubble(toMeta.floorId, toMeta.x, 1.95, toMeta.z, bubbleTxt, 9500, toMeta.name);
   }
 
   _buildFloor(group, floor) {
@@ -1300,6 +1472,7 @@ class VirtualOffice3D {
     const topR = isFemale ? 0.125 : 0.155;
     const botR = isFemale ? 0.105 : 0.135;
     const torso = new THREE.Mesh(new THREE.CylinderGeometry(topR, botR, 0.42, 14), shirtMat);
+    torso.userData.isOutfit = true;
     torso.scale.set(1.18, 1, 0.78);
     torso.position.set(0, torsoY, 0);
     torso.castShadow = true;
@@ -1750,6 +1923,21 @@ class VirtualOffice3D {
         entry.pillEl.style.zIndex = String(Math.round(20 - tempV.z * 5));
       }
     });
+    // Cập nhật Mood badges 3D
+    (this.moodBadges || []).forEach((b) => {
+      const fGroup = this.floorGroups[b.floorId];
+      if (!fGroup || !fGroup.visible) {
+        b.el.style.display = "none";
+        return;
+      }
+      tempV.copy(b.pos);
+      tempV.y += fGroup.position.y;
+      tempV.project(this.camera);
+      b.el.style.display = "block";
+      b.el.style.left = `${((tempV.x * 0.5 + 0.5) * w).toFixed(1)}px`;
+      b.el.style.top = `${((-tempV.y * 0.5 + 0.5) * h).toFixed(1)}px`;
+    });
+
     // Cập nhật bong bóng thoại 3D
     const nowMs = performance.now();
     for (let i = this.speechBubbles.length - 1; i >= 0; i--) {
@@ -1808,7 +1996,7 @@ class VirtualOffice3D {
           wk.state = "chatting";
           wk.nextActionAt = now + 4500;
           if (wk.pendingBubble) {
-            this._spawnBubble(1, wk.mesh.position.x, 1.85, wk.mesh.position.z, wk.pendingBubble, 4400);
+            this._spawnBubble(1, wk.mesh.position.x, 1.95, wk.mesh.position.z, wk.pendingBubble, 6500, wk.name);
             wk.pendingBubble = "";
           }
         }
