@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261226_11" />
+  <link rel="stylesheet" href="styles.css?v=20261226_12" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -193,7 +193,7 @@
         <span class="fc-tool-hint">Ctrl+V dán ảnh · Gõ @ để tag</span>
       </div>
       <div class="fc-input-row">
-        <input id="fc-input" type="text" placeholder="Nhập @, tin nhắn tới nhóm tầng này..." autocomplete="off" />
+        <textarea id="fc-input" rows="1" placeholder="Nhập @, tin nhắn tới nhóm tầng này..." autocomplete="off" spellcheck="false"></textarea>
         <button id="fc-send" class="fc-send-btn" title="Gửi tin nhắn (Enter)">➤</button>
       </div>
     </div>
@@ -775,7 +775,7 @@
       </div>
 
       <div class="section-label">Gemini API Key (miễn phí · để AI đọc ảnh chụp Zalo)</div>
-      <input id="cfg-gemini-key" class="field-input" type="password" placeholder="AIzaSy... (lấy miễn phí tại aistudio.google.com)" style="margin-bottom:8px" />
+      <input id="cfg-gemini-key" class="field-input" type="password" autocomplete="new-password" placeholder="AIzaSy... (lấy miễn phí tại aistudio.google.com)" style="margin-bottom:8px" />
 
       <div class="section-label">☁️ Google Drive Sorter · Web App URL (Apps Script · Nhận link Drive không cần tải về)</div>
       <input id="cfg-gdrive-api" class="field-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="margin-bottom:8px" />
@@ -833,9 +833,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261226_11"></script>
-  <script src="office3d.js?v=20261226_11"></script>
-  <script src="supabase_sync.js?v=20261226_11"></script>
-  <script src="app.js?v=20261226_11"></script>
+  <script src="data.js?v=20261226_12"></script>
+  <script src="office3d.js?v=20261226_12"></script>
+  <script src="supabase_sync.js?v=20261226_12"></script>
+  <script src="app.js?v=20261226_12"></script>
 </body>
 </html>

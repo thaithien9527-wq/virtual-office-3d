@@ -930,7 +930,10 @@
     };
     document.getElementById("fc-send").addEventListener("click", sendFloorChat);
     fcInput.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") sendFloorChat();
+      if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        sendFloorChat();
+      }
       if (e.key === "Escape") {
         fcMentionPop.style.display = "none";
         fcEmojiPop.style.display = "none";

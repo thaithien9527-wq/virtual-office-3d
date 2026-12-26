@@ -1514,19 +1514,25 @@ body.dark .fc-row.me .fc-mention-tag {
   gap: 6px;
   padding: 5px 8px 7px;
 }
-.fc-input-row input {
+.fc-input-row input,
+.fc-input-row textarea {
   flex: 1;
   min-width: 0;
   border: 1px solid var(--border);
   background: var(--surface-solid);
   color: var(--text);
-  border-radius: 999px;
+  border-radius: 16px;
   padding: 6px 11px;
   font-size: 12px;
   font-family: inherit;
+  line-height: 1.35;
+  resize: none;
+  max-height: 76px;
+  overflow-y: auto;
   outline: none;
 }
-.fc-input-row input:focus { border-color: #0068ff; }
+.fc-input-row input:focus,
+.fc-input-row textarea:focus { border-color: #0068ff; }
 .fc-send-btn {
   border: none;
   background: #0068ff;
