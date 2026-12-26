@@ -1621,3 +1621,44 @@ body.dark .ds-reason-tag.ai {
   color: var(--text-muted);
   margin-top: 4px;
 }
+.ds-meta-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: rgba(37, 99, 235, 0.06);
+  border: 1px solid rgba(37, 99, 235, 0.2);
+  margin-bottom: 8px;
+  font-size: 11.5px;
+}
+.ds-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.ds-meta-lbl {
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+}
+.ds-meta-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text);
+  margin-left: auto;
+}
+.ds-dest-preview {
+  font-size: 10.5px;
+  color: #059669;
+  font-weight: 600;
+  margin-top: 2px;
+  word-break: break-all;
+}
+body.dark .ds-dest-preview {
+  color: #34d399;
+}

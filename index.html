@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261226_03" />
+  <link rel="stylesheet" href="styles.css?v=20261226_04" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -580,28 +580,48 @@
         <button id="btn-close-doc-sort" class="close-btn">&times;</button>
       </div>
       <p style="margin-bottom:10px">
-        Chọn thư mục hồ sơ vừa nhận từ TVTK / đối tác: hệ thống sẽ quét toàn bộ file, tự động phân loại vào cây thư mục chuẩn (<code>00_PhapLy</code> → <code>99_BanCu_Tam</code>) và tạo đầu việc kiểm kê trong Office 3D.
+        Chuẩn QLTK 3 cấp (<b>Giai đoạn → Bộ môn → Đợt <code>YYYY-MM-DD</code></b>): giữ nguyên trọn gói thư mục thiết kế (bản vẽ + thuyết minh + email đi kèm), chỉ tách riêng văn bản lẻ (Pháp lý / Thẩm tra / Dự toán / RFI) và tự đẩy đợt cũ vào <code>99_BanCu</code>.
       </p>
 
       <!-- Thanh chọn thư mục & cấu hình chế độ -->
       <div class="ds-toolbar">
         <div class="ds-pick-group">
           <button id="btn-ds-pick-src" class="btn-primary" style="height:34px">📂 Chọn thư mục hồ sơ</button>
-          <button id="btn-ds-pick-dst" class="icon-btn" style="height:34px" title="Tùy chọn: xuất sang một thư mục Master khác (mặc định sắp xếp ngay trong thư mục gốc)">📁 Thư mục đích (tùy chọn)</button>
+          <button id="btn-ds-pick-dst" class="icon-btn" style="height:34px" title="Tùy chọn: xuất sang thư mục Master của Dự án (mặc định tạo ngay trong thư mục nguồn)">📁 Thư mục Master đích</button>
           <input id="ds-fallback-input" type="file" webkitdirectory directory multiple style="display:none" />
         </div>
         <div class="ds-mode-group">
-          <select id="ds-scan-mode" class="field-input" style="width:195px;height:34px;padding:4px 8px" title="Chọn kiểu quét: giữ nguyên thư mục bản vẽ hay quét từng file lẻ">
-            <option value="smart" selected>📂 Gom Thư mục + Văn bản</option>
+          <select id="ds-scan-mode" class="field-input" style="width:188px;height:34px;padding:4px 8px" title="Chọn kiểu quét: giữ nguyên gói thư mục thiết kế hay quét sâu từng file lẻ">
+            <option value="smart" selected>📂 Gom Gói Thư mục + Văn bản</option>
             <option value="deep">📄 Quét sâu từng file lẻ</option>
           </select>
-          <select id="ds-mode" class="field-input" style="width:162px;height:34px;padding:4px 8px" title="Chọn cách xử lý file/thư mục">
+          <select id="ds-mode" class="field-input" style="width:155px;height:34px;padding:4px 8px" title="Chọn cách xử lý">
             <option value="copy" selected>📋 Sao chép (An toàn)</option>
             <option value="move">✂️ Di chuyển (Xóa gốc)</option>
           </select>
-          <button id="btn-ds-ai" class="icon-btn" style="height:34px" title="Dùng Gemini AI phân loại thông minh hơn các mục khó nhận diện" disabled>🤖 AI phân loại</button>
+          <button id="btn-ds-ai" class="icon-btn" style="height:34px" title="Dùng Gemini AI rà soát lại phân loại các gói hồ sơ & văn bản" disabled>🤖 AI phân loại</button>
           <button id="btn-ds-export-list" class="icon-btn" style="height:34px" title="Xuất bảng kiểm kê hồ sơ ra file Excel (.xls)" disabled>📥 Xuất Excel</button>
         </div>
+      </div>
+
+      <!-- Thanh 3 thông tin cốt lõi: Giai đoạn · Ngày phát hành · Tự đẩy bản cũ -->
+      <div class="ds-meta-bar">
+        <div class="ds-meta-item">
+          <span class="ds-meta-lbl">Giai đoạn đợt này:</span>
+          <select id="ds-default-stage" class="field-input" style="width:165px;height:28px;padding:2px 7px;font-size:11.5px">
+            <option value="01_ThietKe_TKCS">01_ThietKe_TKCS (SD)</option>
+            <option value="02_ThietKe_TKKT" selected>02_ThietKe_TKKT (DD)</option>
+            <option value="03_ThietKe_BVTC">03_ThietKe_BVTC (CD/TKTC)</option>
+          </select>
+        </div>
+        <div class="ds-meta-item">
+          <span class="ds-meta-lbl">Ngày phát hành:</span>
+          <input id="ds-batch-date" class="field-input" type="date" style="width:132px;height:28px;padding:2px 6px;font-size:11.5px" title="Tự gắn tiền tố YYYY-MM-DD để xếp theo thời gian & không trùng đè" />
+        </div>
+        <label class="ds-meta-check" title="Khi có gói mới vào cùng bộ môn, tự động chuyển các thư mục đợt cũ hơn vào nhánh 99_BanCu">
+          <input id="ds-archive-old" type="checkbox" checked style="accent-color:var(--accent)" />
+          <span>📦 Tự đẩy đợt cũ vào <code>99_BanCu</code></span>
+        </label>
       </div>
 
       <!-- Thông tin thư mục đã chọn & tóm tắt -->
@@ -619,9 +639,9 @@
           <thead>
             <tr>
               <th style="width:32px;text-align:center"><input id="ds-check-all" type="checkbox" checked title="Chọn / Bỏ chọn tất cả" /></th>
-              <th>Tên thư mục / văn bản &amp; đường dẫn gốc</th>
-              <th style="width:90px">Loại / Size</th>
-              <th style="width:215px">Thư mục đích (tự động)</th>
+              <th>Tên gói thư mục / văn bản &amp; đường dẫn đích 3 cấp</th>
+              <th style="width:86px">Loại</th>
+              <th style="width:240px">Nhánh đích (Giai đoạn / Bộ môn)</th>
               <th style="width:110px">Lý do</th>
             </tr>
           </thead>
@@ -765,9 +785,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261226_03"></script>
-  <script src="office3d.js?v=20261226_03"></script>
-  <script src="supabase_sync.js?v=20261226_03"></script>
-  <script src="app.js?v=20261226_03"></script>
+  <script src="data.js?v=20261226_04"></script>
+  <script src="office3d.js?v=20261226_04"></script>
+  <script src="supabase_sync.js?v=20261226_04"></script>
+  <script src="app.js?v=20261226_04"></script>
 </body>
 </html>

@@ -2302,30 +2302,61 @@
   }
 
   // =========================================================================
-  // TÍNH NĂNG NHẬN THƯ MỤC & TỰ ĐỘNG PHÂN LOẠI, SẮP XẾP HỒ SƠ (MASTER TREE)
+  // TÍNH NĂNG NHẬN THƯ MỤC & SẮP XẾP HỒ SƠ CHUẨN CDE 3 CẤP (ISO 19650 · QLTK)
+  // Cấu trúc: [Giai đoạn] -> [Bộ môn] -> [YYYY-MM-DD_TênGói] + [99_BanCu]
   // =========================================================================
-  const DOC_MASTER_FOLDERS = [
-    { id: "00_PhapLy", label: "00_PhapLy · Pháp lý & Hợp đồng" },
-    { id: "01_KienTruc", label: "01_KienTruc · Kiến trúc (KT/ARC)" },
-    { id: "02_KetCau", label: "02_KetCau · Kết cấu (KC/STR)" },
-    { id: "03_MEP", label: "03_MEP · Cơ điện (Điện/Nước/HVAC)" },
-    { id: "04_PCCC", label: "04_PCCC · Phòng cháy chữa cháy" },
-    { id: "05_NoiThat_CanhQuan", label: "05_NoiThat_CanhQuan · Nội thất & Cảnh quan" },
-    { id: "06_DuToan_QS_DauThau", label: "06_DuToan_QS_DauThau · Dự toán / BOQ / Đấu thầu" },
-    { id: "07_ThuyetMinh_BaoCao", label: "07_ThuyetMinh_BaoCao · Thuyết minh / BC / RFI" },
-    { id: "08_BIM_Revit_MoHinh", label: "08_BIM_Revit_MoHinh · Mô hình BIM / Revit" },
-    { id: "99_BanCu_Tam", label: "99_BanCu_Tam · Bản cũ / Backup / Nháp" },
-    { id: "98_Khac_ChuaPhanLoai", label: "98_Khac_ChuaPhanLoai · Khác / Chưa phân loại" }
+  const DOC_STAGES = [
+    { id: "01_ThietKe_TKCS", short: "TKCS", label: "01_ThietKe_TKCS" },
+    { id: "02_ThietKe_TKKT", short: "TKKT", label: "02_ThietKe_TKKT" },
+    { id: "03_ThietKe_BVTC", short: "BVTC", label: "03_ThietKe_BVTC" }
   ];
-  const DOC_MASTER_IDS = new Set(DOC_MASTER_FOLDERS.map((f) => f.id));
+
+  const DOC_DISCIPLINES = [
+    { id: "01_KienTruc", label: "01_KienTruc (KT/ARC)" },
+    { id: "02_KetCau", label: "02_KetCau (KC/STR)" },
+    { id: "03_MEP", label: "03_MEP (Cơ điện)" },
+    { id: "04_PCCC", label: "04_PCCC (PCCC)" },
+    { id: "05_NoiThat_CanhQuan", label: "05_NoiThat_CanhQuan (NT/CQ)" },
+    { id: "00_TongHop_ThuyetMinh", label: "00_TongHop_ThuyetMinh" }
+  ];
+
+  const DOC_CDE_TARGETS = [
+    { id: "00_PhapLy_HopDong", group: "Hồ sơ Dự án chung", label: "00_PhapLy_HopDong · Pháp lý / GPXD / HĐ" },
+    { id: "04_ThamDinh_ThamTra_PCCC", group: "Hồ sơ Dự án chung", label: "04_ThamDinh_ThamTra_PCCC · Thẩm tra / SXD / PCCC" },
+    { id: "05_DuToan_QS_DauThau", group: "Hồ sơ Dự án chung", label: "05_DuToan_QS_DauThau · Dự toán / BOQ / HSMT" },
+    { id: "06_QuanLy_RFI_BienBan", group: "Hồ sơ Dự án chung", label: "06_QuanLy_RFI_BienBan · RFI / Công văn / BB họp" },
+    ...DOC_STAGES.flatMap((st) =>
+      DOC_DISCIPLINES.map((d) => ({
+        id: `${st.id}/${d.id}`,
+        group: st.label,
+        label: `${st.short} / ${d.label}`
+      }))
+    ),
+    { id: "98_ChuaPhanLoai", group: "Khác", label: "98_ChuaPhanLoai · Khác / Cần kiểm tra" }
+  ];
+
+  const DOC_CDE_IDS = new Set(DOC_CDE_TARGETS.map((t) => t.id));
+  const DOC_ROOT_MASTER_NAMES = new Set([
+    "00_PhapLy_HopDong",
+    "01_ThietKe_TKCS",
+    "02_ThietKe_TKKT",
+    "03_ThietKe_BVTC",
+    "04_ThamDinh_ThamTra_PCCC",
+    "05_DuToan_QS_DauThau",
+    "06_QuanLy_RFI_BienBan",
+    "98_ChuaPhanLoai"
+  ]);
+
+  const DOC_TEXT_EXTS = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".msg", ".eml", ".txt", ".rtf", ".csv", ".rar", ".zip", ".7z"]);
+  const DOC_DRAWING_EXTS = new Set([".dwg", ".dxf", ".dgn", ".rvt", ".rfa", ".rte", ".skp", ".ifc", ".nwd", ".nwc", ".nwf", ".3dm", ".max", ".fbx", ".edb", ".f2k", ".plt", ".ctb"]);
 
   let dsState = {
     srcHandle: null,
     dstHandle: null,
     srcName: "",
     dstName: "",
-    items: [], // { id, name, relPath, size, fileHandle, parentHandle, fileObj, targetFolder, reason, isAI, checked, alreadySorted }
-    filterFolder: "ALL",
+    items: [], // { id, kind, name, relPath, size, fileHandle, dirHandle, parentHandle, fileObj, targetPath, itemDate, stageLocked, reason, isAI, checked, alreadySorted }
+    filterKey: "ALL",
     isRunning: false
   };
 
@@ -2346,147 +2377,176 @@
     return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
   }
 
-  function detectDisciplineSignal(text) {
+  function getFileExt(name) {
+    const low = String(name || "").toLowerCase();
+    return low.includes(".") ? "." + low.split(".").pop() : "";
+  }
+
+  function extractDateFromText(text) {
+    const s = String(text || "");
+    // YYYY-MM-DD hoặc YYYY.MM.DD hoặc YYYY/MM/DD
+    let m = s.match(/(20\d{2})[\-._\/](\d{2})[\-._\/](\d{2})/);
+    if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12 && Number(m[3]) >= 1 && Number(m[3]) <= 31) {
+      return `${m[1]}-${m[2]}-${m[3]}`;
+    }
+    // YYYYMMDD liền nhau (VD: 20260930-TSC-HUNI-DD)
+    m = s.match(/(?:^|[^\d])(20\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])(?:[^\d]|$)/);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    // DD-MM-YYYY hoặc DD.MM.YYYY
+    m = s.match(/(?:^|[^\d])(0[1-9]|[12]\d|3[01])[\-._\/](0[1-9]|1[0-2])[\-._\/](20\d{2})(?:[^\d]|$)/);
+    if (m) return `${m[3]}-${m[2]}-${m[1]}`;
+    return "";
+  }
+
+  function buildDatedDestName(originalName, itemDate) {
+    const batchDateEl = document.getElementById("ds-batch-date");
+    const dateStr = itemDate || (batchDateEl && batchDateEl.value) || new Date().toISOString().slice(0, 10);
+    // Nếu tên đã bắt đầu bằng ngày YYYY-MM-DD hoặc YYYYMMDD -> giữ nguyên để tránh lặp ngày
+    if (/^(20\d{2})[\-._]?(\d{2})[\-._]?(\d{2})/.test(originalName.trim())) {
+      return originalName.trim();
+    }
+    return `${dateStr}_${originalName.trim()}`;
+  }
+
+  function detectStageSignal(text) {
     const t = stripVN(text);
     const padded = " " + t.replace(/[^a-z0-9]+/g, " ") + " ";
-    const hasAny = (arr) => arr.some((k) => t.includes(k));
     const hasWord = (arr) => arr.some((w) => padded.includes(" " + w + " "));
-    // Mã bộ môn theo chuẩn ISO 19650 / HUNI / TVTK: VD "-S-", "-DD-S", "-S_", "-A-", "-M-", "-E-", "-P-", "-FP-"
-    const hasCode = (re) => re.test(t);
-
-    if (
-      hasAny(["pccc", "phong chay", "chua chay", "bao chay", "sprinkler", "tang ap", "hut khoi", "fire fighting", "fire protection", "04_pccc"]) ||
-      hasWord(["fp", "ff", "fa"]) ||
-      hasCode(/(^|[\-_\/\s])(fp|ff|fa)([\-_\/\s.]|$)/)
-    ) {
-      return { folder: "04_PCCC", reason: "Bộ môn PCCC" };
+    if (t.includes("bvtc") || t.includes("thi cong") || t.includes("shopdrawing") || hasWord(["tktc", "cd"])) {
+      return "03_ThietKe_BVTC";
     }
-    if (
-      hasAny([
-        "ket cau", "ketcau", "etabs", "safe", "sap2000", "plaxis", "geo5",
-        "tuong vay", "coc khoan", "ep coc", "struct", "thep san", "dam san", "tang chuyen", "02_ketcau"
-      ]) ||
-      hasWord(["kc", "st", "str", "tktc", "mong", "coc", "dam", "cot", "vach"]) ||
-      hasCode(/(^|[\-_\/\s])(dd[\-_]s|sd[\-_]s|cd[\-_]s|s)([\-_\/\s.]|$)/)
-    ) {
-      return { folder: "02_KetCau", reason: "Bộ môn Kết cấu" };
+    if (t.includes("tkkt") || t.includes("ky thuat") || hasWord(["dd"])) {
+      return "02_ThietKe_TKKT";
     }
-    if (
-      hasAny([
-        "mep", "co dien", "codien", "cap thoat nuoc", "cap nuoc", "thoat nuoc",
-        "dhkk", "dieu hoa", "thong gio", "hvac", "dien nhe", "chong set",
-        "chieu sang", "plumbing", "electrical", "mechanical", "tram bien ap", "may phat", "03_mep"
-      ]) ||
-      hasWord(["me", "el", "ee", "ws", "pl", "ac", "hv", "elv", "bms", "mv", "lv"]) ||
-      hasCode(/(^|[\-_\/\s])(dd[\-_](m|e|p|mep)|mep)([\-_\/\s.]|$)/)
-    ) {
-      return { folder: "03_MEP", reason: "Bộ môn MEP" };
-    }
-    if (
-      hasAny([
-        "noi that", "noithat", "canh quan", "canhquan", "san vuon", "interior",
-        "landscape", "ha tang", "cay xanh", "ngoai that", "05_noithat"
-      ]) ||
-      hasWord(["nt", "id", "cq", "la"]) ||
-      hasCode(/(^|[\-_\/\s])(dd[\-_](id|la)|id|la)([\-_\/\s.]|$)/)
-    ) {
-      return { folder: "05_NoiThat_CanhQuan", reason: "Nội thất / CQ" };
-    }
-    if (
-      hasAny([
-        "kien truc", "kientruc", "mat bang", "mat dung", "mat cat", "phoi canh",
-        "arch", "floor plan", "elevation", "section", "thang bo", "ve sinh", "01_kientruc"
-      ]) ||
-      hasWord(["kt", "ar", "arc", "mb", "md", "mc"]) ||
-      hasCode(/(^|[\-_\/\s])(dd[\-_]a|sd[\-_]a|cd[\-_]a|arc)([\-_\/\s.]|$)/)
-    ) {
-      return { folder: "01_KienTruc", reason: "Bộ môn Kiến trúc" };
+    if (t.includes("tkcs") || t.includes("co so") || t.includes("concept") || hasWord(["sd", "cs"])) {
+      return "01_ThietKe_TKCS";
     }
     return null;
   }
 
-  function classifyDocFile(name, relPath) {
-    const fname = stripVN(name);
-    const ext = (fname.includes(".") ? "." + fname.split(".").pop() : "").toLowerCase();
-    const segments = String(relPath || "").split("/").filter(Boolean);
-    const full = stripVN((relPath ? relPath + " / " : "") + name);
-    const padded = " " + full.replace(/[^a-z0-9]+/g, " ") + " ";
+  function getDefaultStageId() {
+    const el = document.getElementById("ds-default-stage");
+    return (el && el.value) || "02_ThietKe_TKKT";
+  }
 
-    const hasAny = (arr) => arr.some((k) => full.includes(k));
+  function detectDisciplineOnly(text) {
+    const t = stripVN(text);
+    const padded = " " + t.replace(/[^a-z0-9]+/g, " ") + " ";
+    const hasAny = (arr) => arr.some((k) => t.includes(k));
     const hasWord = (arr) => arr.some((w) => padded.includes(" " + w + " "));
+    const hasCode = (re) => re.test(t);
 
-    // 1. Bản cũ / Backup / File tạm (ưu tiên tách riêng khỏi bản mới)
     if (
-      [".bak", ".sv$", ".tmp", ".log"].includes(ext) ||
-      fname.startsWith("~$") ||
-      hasAny(["ban cu", "bancu", "supersede", "backup", "archive", "99_"]) ||
-      hasWord(["old", "nhap", "draft", "bak"])
+      hasAny(["pccc", "phong chay", "chua chay", "bao chay", "sprinkler", "tang ap", "hut khoi", "fire fighting", "fire protection"]) ||
+      hasWord(["fp", "ff", "fa"]) ||
+      hasCode(/(^|[\-_\/\s])(fp|ff|fa)([\-_\/\s.]|$)/)
     ) {
-      return { folder: "99_BanCu_Tam", reason: "Bản cũ / Backup" };
+      return { disc: "04_PCCC", reason: "Bộ môn PCCC" };
     }
-
-    // 2. Mô hình BIM / Revit / Navisworks / IFC
-    if ([".rvt", ".rfa", ".rte", ".nwd", ".nwc", ".nwf", ".ifc"].includes(ext)) {
-      return { folder: "08_BIM_Revit_MoHinh", reason: `Mô hình ${ext}` };
-    }
-    if ([".edb", ".f2k", ".$et", ".sdb"].includes(ext)) {
-      return { folder: "02_KetCau", reason: `Mô hình KC ${ext}` };
-    }
-    if ([".g8", ".eta", ".f1"].includes(ext)) {
-      return { folder: "06_DuToan_QS_DauThau", reason: `File Dự toán ${ext}` };
-    }
-
-    // 3. NGUYÊN TẮC CỐT LÕI: Ưu tiên nhận diện BỘ MÔN từ trong ra ngoài (Tên file -> Thư mục gần nhất -> Thư mục cha)
-    // Đảm bảo file .msg, .docx, .pdf, .rar trong thư mục "2. KẾT CẤU" hay có chữ "KẾT CẤU" KHÔNG BAO GIỜ bị đẩy nhầm sang Thuyết minh hay Pháp lý!
-    const fromName = detectDisciplineSignal(name);
-    if (fromName) return fromName;
-
-    for (let i = segments.length - 1; i >= 0; i--) {
-      const fromSeg = detectDisciplineSignal(segments[i]);
-      if (fromSeg) return { folder: fromSeg.folder, reason: `${fromSeg.reason} (thư mục)` };
-    }
-
-    // 4. Dự toán / QS / BOQ / Đấu thầu (kiểm tra tên file + 2 thư mục gần nhất)
-    const nearText = stripVN(segments.slice(-2).join(" / ") + " / " + name);
-    const nearPadded = " " + nearText.replace(/[^a-z0-9]+/g, " ") + " ";
     if (
-      ["du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau", "moi thau", "don gia", "chao gia", "thanh toan", "quyet toan", "gia goi thau", "06_dutoan"].some((k) => nearText.includes(k)) ||
+      hasAny(["ket cau", "ketcau", "etabs", "safe", "sap2000", "plaxis", "geo5", "tuong vay", "coc khoan", "ep coc", "struct", "thep san", "dam san", "tang chuyen"]) ||
+      hasWord(["kc", "st", "str", "tktc", "mong", "coc", "dam", "cot", "vach"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_]s|sd[\-_]s|cd[\-_]s|s)([\-_\/\s.]|$)/)
+    ) {
+      return { disc: "02_KetCau", reason: "Bộ môn Kết cấu" };
+    }
+    if (
+      hasAny(["mep", "co dien", "codien", "cap thoat nuoc", "cap nuoc", "thoat nuoc", "dhkk", "dieu hoa", "thong gio", "hvac", "dien nhe", "chong set", "chieu sang", "plumbing", "electrical", "mechanical", "tram bien ap", "may phat"]) ||
+      hasWord(["me", "el", "ee", "ws", "pl", "ac", "hv", "elv", "bms", "mv", "lv"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_](m|e|p|mep)|mep)([\-_\/\s.]|$)/)
+    ) {
+      return { disc: "03_MEP", reason: "Bộ môn MEP" };
+    }
+    if (
+      hasAny(["noi that", "noithat", "canh quan", "canhquan", "san vuon", "interior", "landscape", "ha tang", "cay xanh", "ngoai that"]) ||
+      hasWord(["nt", "id", "cq", "la"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_](id|la)|id|la)([\-_\/\s.]|$)/)
+    ) {
+      return { disc: "05_NoiThat_CanhQuan", reason: "Nội thất / CQ" };
+    }
+    if (
+      hasAny(["kien truc", "kientruc", "mat bang", "mat dung", "mat cat", "phoi canh", "arch", "floor plan", "elevation", "section", "thang bo", "ve sinh"]) ||
+      hasWord(["kt", "ar", "arc", "mb", "md", "mc"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_]a|sd[\-_]a|cd[\-_]a|arc)([\-_\/\s.]|$)/)
+    ) {
+      return { disc: "01_KienTruc", reason: "Bộ môn Kiến trúc" };
+    }
+    return null;
+  }
+
+  function classifyCDEEntry(name, relDir, isDirectory) {
+    const stageFromSelf = detectStageSignal(name);
+    const stageFromDir = detectStageSignal(relDir);
+    const stageId = stageFromSelf || stageFromDir || getDefaultStageId();
+    const stageLocked = !!(stageFromSelf || stageFromDir);
+
+    const tName = stripVN(name);
+    const nearText = stripVN((relDir ? relDir.split("/").slice(-2).join(" / ") + " / " : "") + name);
+    const nearPadded = " " + nearText.replace(/[^a-z0-9]+/g, " ") + " ";
+    const ext = isDirectory ? "" : getFileExt(name);
+
+    // 1. Thẩm định / Thẩm tra / Thẩm duyệt PCCC (ưu tiên nếu tên nói rõ là Thẩm tra / Thẩm định / Thẩm duyệt)
+    if (["tham tra", "tham dinh", "tham duyet", "gop y sxd", "so xd", "sxd"].some((k) => tName.includes(k))) {
+      return { targetPath: "04_ThamDinh_ThamTra_PCCC", reason: "Thẩm tra / Thẩm định", confident: true, stageLocked: true };
+    }
+
+    // 2. Bộ môn thiết kế cụ thể (từ Tên trước, rồi mới tới Thư mục cha gần nhất)
+    const discFromName = detectDisciplineOnly(name);
+    if (discFromName) {
+      return { targetPath: `${stageId}/${discFromName.disc}`, reason: discFromName.reason, confident: true, stageLocked };
+    }
+    if (!isDirectory && relDir) {
+      const segs = relDir.split("/").filter(Boolean);
+      for (let i = segs.length - 1; i >= 0; i--) {
+        const discFromSeg = detectDisciplineOnly(segs[i]);
+        if (discFromSeg) {
+          return { targetPath: `${stageId}/${discFromSeg.disc}`, reason: `${discFromSeg.reason} (thư mục)`, confident: true, stageLocked };
+        }
+      }
+    }
+
+    // 3. Dự toán / QS / BOQ / Đấu thầu
+    if (
+      [".g8", ".eta", ".f1"].includes(ext) ||
+      ["du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau", "moi thau", "don gia", "chao gia"].some((k) => nearText.includes(k)) ||
       ["qs", "dt"].some((w) => nearPadded.includes(" " + w + " "))
     ) {
-      return { folder: "06_DuToan_QS_DauThau", reason: "Dự toán / QS" };
+      return { targetPath: "05_DuToan_QS_DauThau", reason: "Dự toán / QS / BOQ", confident: true, stageLocked: true };
     }
 
-    // 5. Pháp lý / Hợp đồng / Công văn / Biên bản (không để từ khóa chung như "phe duyet" ở thư mục gốc làm nhiễu)
+    // 4. Pháp lý / Hợp đồng / GPXD / Quy hoạch
     if (
-      ["phap ly", "phaply", "gpxd", "giay phep", "hop dong", "phu luc", "quyet dinh", "cong van", "bien ban", "van ban", "to trinh", "tham dinh", "tham tra", "chung chi", "quy hoach", "1/500", "1_500", "so xd", "sxd", "00_phaply"].some((k) => nearText.includes(k)) ||
-      ["hd", "qd", "cv", "bb", "vb", "pl"].some((w) => nearPadded.includes(" " + w + " "))
+      ["phap ly", "phaply", "gpxd", "giay phep", "hop dong", "phu luc", "quyet dinh", "quy hoach", "1/500", "1_500", "chung chi"].some((k) => nearText.includes(k)) ||
+      ["hd", "qd"].some((w) => nearPadded.includes(" " + w + " "))
     ) {
-      return { folder: "00_PhapLy", reason: "Từ khóa Pháp lý" };
+      return { targetPath: "00_PhapLy_HopDong", reason: "Pháp lý / Hợp đồng", confident: true, stageLocked: true };
     }
 
-    // 6. File 3D kiến trúc nếu chưa khớp bộ môn khác
-    if ([".skp", ".3dm", ".max", ".fbx", ".ls10", ".ls11", ".ls12"].includes(ext)) {
-      return { folder: "01_KienTruc", reason: `Mô hình 3D ${ext}` };
-    }
-
-    // 7. Thuyết minh / Báo cáo / RFI / Danh mục tổng hợp
+    // 5. Quản lý / RFI / Công văn / Biên bản họp / Danh mục
     if (
-      [".pptx", ".ppt", ".mpp"].includes(ext) ||
-      ["thuyet minh", "bao cao", "rfi", "danh muc", "kiem ke", "tien do", "schedule", "submittal", "transmittal", "minutes", "mom", "07_thuyetminh"].some((k) => nearText.includes(k)) ||
-      ["tm", "bc", "dm"].some((w) => nearPadded.includes(" " + w + " "))
+      ["rfi", "cong van", "bien ban", "minutes", "mom", "danh muc", "kiem ke", "tien do", "schedule", "submittal", "transmittal"].some((k) => nearText.includes(k)) ||
+      ["cv", "bb", "dm"].some((w) => nearPadded.includes(" " + w + " "))
     ) {
-      return { folder: "07_ThuyetMinh_BaoCao", reason: "Thuyết minh / BC" };
+      return { targetPath: "06_QuanLy_RFI_BienBan", reason: "RFI / Công văn / BB", confident: true, stageLocked: true };
     }
 
-    // 8. Fallback theo đuôi file phổ biến (khi hoàn toàn không có dấu hiệu bộ môn)
+    // 6. Thuyết minh / Báo cáo tổng hợp giai đoạn
+    if (
+      ["thuyet minh", "bao cao", "tong hop", "spec", "specification"].some((k) => nearText.includes(k)) ||
+      [".pptx", ".ppt"].includes(ext)
+    ) {
+      return { targetPath: `${stageId}/00_TongHop_ThuyetMinh`, reason: "Thuyết minh tổng hợp", confident: true, stageLocked };
+    }
+
+    // 7. Fallback theo đuôi file lẻ
     if ([".xlsx", ".xls", ".csv"].includes(ext)) {
-      return { folder: "06_DuToan_QS_DauThau", reason: `Bảng tính ${ext}` };
+      return { targetPath: "05_DuToan_QS_DauThau", reason: `Bảng tính ${ext}`, confident: false, stageLocked: true };
     }
     if ([".docx", ".doc", ".msg", ".eml"].includes(ext)) {
-      return { folder: "07_ThuyetMinh_BaoCao", reason: `Văn bản / Email ${ext}` };
+      return { targetPath: "06_QuanLy_RFI_BienBan", reason: `Văn bản / Email ${ext}`, confident: false, stageLocked: true };
     }
 
-    return { folder: "98_Khac_ChuaPhanLoai", reason: "Chưa rõ bộ môn" };
+    return { targetPath: "98_ChuaPhanLoai", reason: "Cần xác nhận", confident: false, stageLocked: false };
   }
 
   function initDocSortFeature() {
@@ -2511,7 +2571,6 @@
       if (e.target === modal) closeModal();
     });
 
-    // Chọn thư mục nguồn
     const fallbackInp = document.getElementById("ds-fallback-input");
     document.getElementById("btn-ds-pick-src").addEventListener("click", async () => {
       if (window.showDirectoryPicker) {
@@ -2519,9 +2578,7 @@
           const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
           await loadFromDirectoryHandle(dirHandle);
         } catch (err) {
-          if (err && err.name !== "AbortError") {
-            showToast("Không mở được thư mục: " + err.message);
-          }
+          if (err && err.name !== "AbortError") showToast("Không mở được thư mục: " + err.message);
         }
       } else {
         fallbackInp.click();
@@ -2534,7 +2591,6 @@
       fallbackInp.value = "";
     });
 
-    // Chọn thư mục đích riêng (tùy chọn)
     document.getElementById("btn-ds-pick-dst").addEventListener("click", async () => {
       if (!window.showDirectoryPicker) {
         showToast("Trình duyệt chưa hỗ trợ chọn thư mục đích trực tiếp. Hãy dùng Chrome/Edge hoặc tải script .ps1!");
@@ -2544,21 +2600,18 @@
         const dstHandle = await window.showDirectoryPicker({ mode: "readwrite" });
         dsState.dstHandle = dstHandle;
         dsState.dstName = dstHandle.name;
-        // Khi có thư mục đích riêng -> các file đều cần được sao chép/di chuyển sang
         dsState.items.forEach((it) => {
           it.alreadySorted = false;
           it.checked = true;
         });
         renderDocSortUI();
-        showToast(`Đã chọn thư mục đích: ${dstHandle.name}`);
+        showToast(`Đã chọn Thư mục Master đích: ${dstHandle.name}`);
       } catch (err) {
-        if (err && err.name !== "AbortError") {
-          showToast("Không mở được thư mục đích: " + err.message);
-        }
+        if (err && err.name !== "AbortError") showToast("Không mở được thư mục đích: " + err.message);
       }
     });
 
-    // Kéo thả thư mục vào bảng xem trước
+    // Kéo thả thư mục vào bảng
     const dropzone = document.getElementById("ds-dropzone");
     dropzone.addEventListener("dragover", (e) => {
       e.preventDefault();
@@ -2571,7 +2624,6 @@
       const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []);
       if (!items.length) return;
 
-      // Ưu tiên File System Access API (Chrome/Edge) để có quyền ghi trực tiếp!
       if (items[0].getAsFileSystemHandle) {
         try {
           const handle = await items[0].getAsFileSystemHandle();
@@ -2582,7 +2634,6 @@
         } catch (_) {}
       }
 
-      // Fallback đọc cây thư mục qua webkitGetAsEntry
       const collected = [];
       async function traverseEntry(entry, prefix) {
         if (!entry) return;
@@ -2595,15 +2646,10 @@
           });
         } else if (entry.isDirectory) {
           const reader = entry.createReader();
-          const readBatch = () =>
-            new Promise((res) => {
-              reader.readEntries((entries) => res(entries || []), () => res([]));
-            });
+          const readBatch = () => new Promise((res) => reader.readEntries((es) => res(es || []), () => res([])));
           let batch = await readBatch();
           while (batch.length) {
-            for (const ent of batch) {
-              await traverseEntry(ent, prefix ? prefix + "/" + entry.name : entry.name);
-            }
+            for (const ent of batch) await traverseEntry(ent, prefix ? prefix + "/" + entry.name : entry.name);
             batch = await readBatch();
           }
         }
@@ -2612,14 +2658,46 @@
         const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
         if (entry) await traverseEntry(entry, "");
       }
-      if (collected.length) {
-        loadFromCollectedFiles(collected, collected[0].relPath.split("/")[0] || "ThuMuc_KeoTha");
-      } else {
-        showToast("Hãy kéo thả cả 1 thư mục hồ sơ vào khung nhé!");
-      }
+      if (collected.length) loadFromCollectedFiles(collected, collected[0].relPath.split("/")[0] || "ThuMuc_KeoTha");
+      else showToast("Hãy kéo thả cả 1 thư mục hồ sơ vào khung nhé!");
     });
 
-    // Check all
+    // Đổi Giai đoạn mặc định -> tự cập nhật các mục chưa khóa giai đoạn
+    const defStageEl = document.getElementById("ds-default-stage");
+    if (defStageEl) {
+      defStageEl.addEventListener("change", () => {
+        const newStage = defStageEl.value;
+        dsState.items.forEach((it) => {
+          if (!it.stageLocked && it.targetPath.includes("/")) {
+            const disc = it.targetPath.split("/")[1];
+            it.targetPath = `${newStage}/${disc}`;
+          }
+        });
+        // Đồng bộ luôn Giai đoạn trong khung ghi nhận Office 3D
+        const officeStage = document.getElementById("ds-stage");
+        if (officeStage) {
+          if (newStage.includes("TKCS")) officeStage.value = "TKCS";
+          else if (newStage.includes("BVTC")) officeStage.value = "BVTC";
+          else officeStage.value = "TKKT";
+        }
+        renderDocSortUI();
+      });
+    }
+
+    // Đổi ngày phát hành -> cập nhật preview đường dẫn đích ngay
+    const batchDateEl = document.getElementById("ds-batch-date");
+    if (batchDateEl) {
+      batchDateEl.addEventListener("change", () => renderDocSortUI());
+    }
+
+    // Đổi chế độ quét -> quét lại ngay nếu đã chọn thư mục
+    const scanModeSel = document.getElementById("ds-scan-mode");
+    if (scanModeSel) {
+      scanModeSel.addEventListener("change", () => {
+        if (dsState.srcHandle) loadFromDirectoryHandle(dsState.srcHandle);
+      });
+    }
+
     document.getElementById("ds-check-all").addEventListener("change", (e) => {
       const val = e.target.checked;
       getFilteredDocItems().forEach((it) => {
@@ -2628,29 +2706,13 @@
       renderDocSortUI();
     });
 
-    // AI phân loại lại
     document.getElementById("btn-ds-ai").addEventListener("click", classifyDocFilesWithAI);
-
-    // Xuất Excel danh mục hồ sơ
     document.getElementById("btn-ds-export-list").addEventListener("click", exportDocSortExcel);
-
-    // Tải script PowerShell sắp xếp (cho trình duyệt fallback)
     document.getElementById("btn-ds-download-script").addEventListener("click", downloadDocSortScript);
-
-    // Chạy sắp xếp
     document.getElementById("btn-ds-run").addEventListener("click", runDocSort);
-
-    // Đổi chế độ quét (Gom Thư mục + Văn bản <-> Quét sâu từng file) -> tự quét lại ngay nếu đã chọn thư mục
-    const scanModeSel = document.getElementById("ds-scan-mode");
-    if (scanModeSel) {
-      scanModeSel.addEventListener("change", () => {
-        if (dsState.srcHandle) loadFromDirectoryHandle(dsState.srcHandle);
-      });
-    }
   }
 
   function openDocSortModal(preferredRoomId) {
-    // Nạp danh sách phòng & dự án
     const roomSel = document.getElementById("ds-room");
     const roomOpts = [];
     officeData.floors.forEach((f) => {
@@ -2659,11 +2721,8 @@
       });
     });
     roomSel.innerHTML = roomOpts.join("");
-    if (preferredRoomId && office3d.roomEntries[preferredRoomId]) {
-      roomSel.value = preferredRoomId;
-    } else if (office3d.roomEntries["p1_qltk"]) {
-      roomSel.value = "p1_qltk";
-    }
+    if (preferredRoomId && office3d.roomEntries[preferredRoomId]) roomSel.value = preferredRoomId;
+    else if (office3d.roomEntries["p1_qltk"]) roomSel.value = "p1_qltk";
 
     const projSel = document.getElementById("ds-project");
     projSel.innerHTML = (officeData.projects || [])
@@ -2671,45 +2730,38 @@
       .join("");
     if (activeProjectFilter !== "ALL") projSel.value = activeProjectFilter;
 
+    const batchDateEl = document.getElementById("ds-batch-date");
+    if (batchDateEl && !batchDateEl.value) {
+      batchDateEl.value = new Date().toISOString().slice(0, 10);
+    }
+
     document.getElementById("ds-progress-wrap").style.display = "none";
     renderDocSortUI();
     document.getElementById("doc-sort-modal").classList.add("open");
   }
 
-  const DOC_TEXT_EXTS = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".msg", ".eml", ".txt", ".rtf", ".csv", ".rar", ".zip", ".7z"]);
-  const DOC_DRAWING_EXTS = new Set([".dwg", ".dxf", ".dgn", ".rvt", ".rfa", ".rte", ".skp", ".ifc", ".nwd", ".nwc", ".nwf", ".3dm", ".max", ".fbx", ".edb", ".f2k", ".plt", ".ctb"]);
-
-  function getFileExt(name) {
-    const low = String(name || "").toLowerCase();
-    return low.includes(".") ? "." + low.split(".").pop() : "";
-  }
-
-  function classifyFolderName(folderName, relDir) {
-    // 1. Tín hiệu bộ môn trực tiếp trong tên thư mục
-    const sig = detectDisciplineSignal(folderName);
-    if (sig) return { folder: sig.folder, reason: sig.reason, confident: true };
-
-    const t = stripVN(folderName);
-    const padded = " " + t.replace(/[^a-z0-9]+/g, " ") + " ";
-    if (["ban cu", "bancu", "old", "supersede", "backup", "archive", "99_"].some((k) => t.includes(k)) || ["old", "nhap", "draft"].some((w) => padded.includes(" " + w + " "))) {
-      return { folder: "99_BanCu_Tam", reason: "Thư mục Bản cũ", confident: true };
+  function autoDetectBatchMeta(rootName, samplePaths) {
+    const combined = [rootName, ...(samplePaths || []).slice(0, 20)].join(" / ");
+    const low = stripVN(combined);
+    const projSel = document.getElementById("ds-project");
+    if (projSel) {
+      if (low.includes("70ts")) projSel.value = "DA1";
+      else if (low.includes("cctm")) projSel.value = "DA2";
     }
-    if (["bim", "revit", "mo hinh", "model", "navisworks", "08_bim"].some((k) => t.includes(k))) {
-      return { folder: "08_BIM_Revit_MoHinh", reason: "Thư mục BIM/Revit", confident: true };
+    const detectedStage = detectStageSignal(rootName) || detectStageSignal(combined);
+    const defStageEl = document.getElementById("ds-default-stage");
+    const officeStageEl = document.getElementById("ds-stage");
+    if (detectedStage && defStageEl) {
+      defStageEl.value = detectedStage;
+      if (officeStageEl) {
+        if (detectedStage.includes("TKCS")) officeStageEl.value = "TKCS";
+        else if (detectedStage.includes("BVTC")) officeStageEl.value = "BVTC";
+        else officeStageEl.value = "TKKT";
+      }
     }
-    if (["du toan", "dutoan", "boq", "khoi luong", "hsmt", "hsdt", "dau thau", "06_dutoan"].some((k) => t.includes(k)) || ["qs", "dt"].some((w) => padded.includes(" " + w + " "))) {
-      return { folder: "06_DuToan_QS_DauThau", reason: "Thư mục Dự toán/QS", confident: true };
-    }
-    if (["phap ly", "phaply", "gpxd", "hop dong", "cong van", "bien ban", "van ban", "tham dinh", "tham tra", "quy hoach", "00_phaply"].some((k) => t.includes(k))) {
-      return { folder: "00_PhapLy", reason: "Thư mục Pháp lý", confident: true };
-    }
-    if (["thuyet minh", "bao cao", "rfi", "danh muc", "tien do", "07_thuyetminh"].some((k) => t.includes(k))) {
-      return { folder: "07_ThuyetMinh_BaoCao", reason: "Thư mục Thuyết minh", confident: true };
-    }
-
-    // Fallback kiểm tra thư mục cha nếu tên thư mục con chưa rõ
-    const parentCls = classifyDocFile(folderName, relDir);
-    return { folder: parentCls.folder, reason: parentCls.reason, confident: false };
+    const dt = extractDateFromText(rootName) || extractDateFromText(combined);
+    const batchDateEl = document.getElementById("ds-batch-date");
+    if (dt && batchDateEl) batchDateEl.value = dt;
   }
 
   async function loadFromDirectoryHandle(dirHandle) {
@@ -2718,8 +2770,9 @@
     dsState.dstHandle = null;
     dsState.dstName = "";
     dsState.items = [];
-    dsState.filterFolder = "ALL";
+    dsState.filterKey = "ALL";
 
+    autoDetectBatchMeta(dirHandle.name, []);
     const scanMode = (document.getElementById("ds-scan-mode") && document.getElementById("ds-scan-mode").value) || "smart";
     const SKIP_FILES = new Set(["desktop.ini", "thumbs.db", ".ds_store"]);
     let idx = 0;
@@ -2727,7 +2780,8 @@
     async function walkDeep(handle, relDir) {
       for await (const entry of handle.values()) {
         if (entry.kind === "directory") {
-          if (relDir === "" && DOC_MASTER_IDS.has(entry.name)) continue;
+          if (relDir === "" && DOC_ROOT_MASTER_NAMES.has(entry.name)) continue;
+          if (entry.name === "99_BanCu") continue;
           await walkDeep(entry, relDir ? relDir + "/" + entry.name : entry.name);
         } else if (entry.kind === "file") {
           if (SKIP_FILES.has(entry.name.toLowerCase())) continue;
@@ -2737,7 +2791,7 @@
             size = f.size;
           } catch (_) {}
           const relPath = relDir ? relDir + "/" + entry.name : entry.name;
-          const cls = classifyDocFile(entry.name, relDir);
+          const cls = classifyCDEEntry(entry.name, relDir, false);
           dsState.items.push({
             id: "f_" + (++idx),
             kind: "file",
@@ -2748,7 +2802,9 @@
             dirHandle: null,
             parentHandle: handle,
             fileObj: null,
-            targetFolder: cls.folder,
+            targetPath: cls.targetPath,
+            itemDate: extractDateFromText(entry.name) || extractDateFromText(relDir),
+            stageLocked: cls.stageLocked,
             reason: cls.reason,
             isAI: false,
             checked: true,
@@ -2758,13 +2814,14 @@
       }
     }
 
-    // Chế độ thông minh: chỉ gom theo TÊN THƯ MỤC gói hồ sơ (không bung từng file bản vẽ) + chỉ đọc phân loại các file VĂN BẢN lẻ!
+    // Chế độ Chuẩn QLTK 3 cấp: giữ nguyên gói thư mục bộ môn (không xé lẻ bản vẽ/email trong gói), chỉ đọc văn bản lẻ bên ngoài
     async function walkSmart(handle, relDir, depth) {
       const subDirs = [];
       const files = [];
       for await (const entry of handle.values()) {
         if (entry.kind === "directory") {
-          if (relDir === "" && DOC_MASTER_IDS.has(entry.name)) continue;
+          if (relDir === "" && DOC_ROOT_MASTER_NAMES.has(entry.name)) continue;
+          if (entry.name === "99_BanCu") continue;
           subDirs.push(entry);
         } else if (entry.kind === "file") {
           if (SKIP_FILES.has(entry.name.toLowerCase())) continue;
@@ -2772,13 +2829,12 @@
         }
       }
 
-      // 1. Xử lý các thư mục con
       for (const dirEntry of subDirs) {
         const subRelPath = relDir ? relDir + "/" + dirEntry.name : dirEntry.name;
-        const folderCls = classifyFolderName(dirEntry.name, relDir);
+        const cls = classifyCDEEntry(dirEntry.name, relDir, true);
 
-        if (folderCls.confident || depth >= 4) {
-          // Đã nhận diện rõ bộ môn/loại hồ sơ ở tên thư mục -> giữ nguyên cả thư mục, KHÔNG đi sâu vào bản vẽ!
+        // Nếu tên thư mục đã rõ bộ môn hoặc nhóm dự án (Pháp lý / Thẩm tra / Dự toán / Kiến trúc / Kết cấu / MEP / PCCC / Nội thất) -> DỪNG NGAY, giữ trọn gói!
+        if (cls.confident || depth >= 4) {
           dsState.items.push({
             id: "d_" + (++idx),
             kind: "directory",
@@ -2789,8 +2845,10 @@
             dirHandle: dirEntry,
             parentHandle: handle,
             fileObj: null,
-            targetFolder: folderCls.folder,
-            reason: folderCls.reason,
+            targetPath: cls.targetPath,
+            itemDate: extractDateFromText(dirEntry.name) || extractDateFromText(relDir),
+            stageLocked: cls.stageLocked,
+            reason: cls.reason,
             isAI: false,
             checked: true,
             alreadySorted: false
@@ -2798,7 +2856,7 @@
           continue;
         }
 
-        // Nhìn nhanh 1 cấp bên trong xem đây là thư mục vỏ bọc (chứa các thư mục bộ môn con) hay là thư mục chứa bản vẽ
+        // Nhìn nhanh 1 cấp xem là thư mục vỏ bọc (VD: TKKT, 20260930-TSC-HUNI-DD) hay thư mục lá/bản vẽ
         let childSubDirCount = 0;
         let childFileCount = 0;
         let hasDrawings = false;
@@ -2812,7 +2870,6 @@
         }
 
         if (hasDrawings || (childSubDirCount === 0 && childFileCount > 0)) {
-          // Thư mục lá hoặc thư mục chứa bản vẽ -> giữ nguyên cả thư mục!
           dsState.items.push({
             id: "d_" + (++idx),
             kind: "directory",
@@ -2823,29 +2880,29 @@
             dirHandle: dirEntry,
             parentHandle: handle,
             fileObj: null,
-            targetFolder: folderCls.folder,
-            reason: hasDrawings ? "Thư mục bản vẽ" : folderCls.reason,
+            targetPath: cls.targetPath,
+            itemDate: extractDateFromText(dirEntry.name) || extractDateFromText(relDir),
+            stageLocked: cls.stageLocked,
+            reason: hasDrawings ? "Gói bản vẽ" : cls.reason,
             isAI: false,
             checked: true,
             alreadySorted: false
           });
         } else if (childSubDirCount > 0) {
-          // Thư mục vỏ bọc (VD: TKKT, 20260930-TSC-HUNI-DD) -> đi qua để tìm các thư mục bộ môn bên trong
           await walkSmart(dirEntry, subRelPath, depth + 1);
         }
       }
 
-      // 2. Chỉ đọc & phân loại các file VĂN BẢN nằm ngoài thư mục bộ môn (bỏ qua file bản vẽ rời rạc)
+      // Văn bản lẻ nằm ngoài các gói thư mục bộ môn
       for (const fileEntry of files) {
-        const ext = getFileExt(fileEntry.name);
-        if (!DOC_TEXT_EXTS.has(ext)) continue;
+        if (!DOC_TEXT_EXTS.has(getFileExt(fileEntry.name))) continue;
         let size = 0;
         try {
           const f = await fileEntry.getFile();
           size = f.size;
         } catch (_) {}
         const relPath = relDir ? relDir + "/" + fileEntry.name : fileEntry.name;
-        const cls = classifyDocFile(fileEntry.name, relDir);
+        const cls = classifyCDEEntry(fileEntry.name, relDir, false);
         dsState.items.push({
           id: "f_" + (++idx),
           kind: "file",
@@ -2856,7 +2913,9 @@
           dirHandle: null,
           parentHandle: handle,
           fileObj: null,
-          targetFolder: cls.folder,
+          targetPath: cls.targetPath,
+          itemDate: extractDateFromText(fileEntry.name) || extractDateFromText(relDir),
+          stageLocked: cls.stageLocked,
           reason: cls.reason,
           isAI: false,
           checked: true,
@@ -2865,15 +2924,15 @@
       }
     }
 
-    showToast(`Đang quét thư mục "${dirHandle.name}"...`);
+    showToast(`Đang quét cấu trúc hồ sơ "${dirHandle.name}"...`);
     if (scanMode === "deep") await walkDeep(dirHandle, "");
     else await walkSmart(dirHandle, "", 0);
 
-    autoDetectProjectFromFolder(dirHandle.name);
+    autoDetectBatchMeta(dirHandle.name, dsState.items.map((i) => i.relPath));
     renderDocSortUI();
     const dirCnt = dsState.items.filter((i) => i.kind === "directory").length;
     const fileCnt = dsState.items.length - dirCnt;
-    showToast(`Đã quét xong: ${dirCnt} thư mục gói hồ sơ & ${fileCnt} file văn bản!`);
+    showToast(`Đã quét: ${dirCnt} gói thư mục & ${fileCnt} văn bản lẻ!`);
   }
 
   function loadFromFallbackFileList(files) {
@@ -2889,43 +2948,42 @@
     dsState.dstHandle = null;
     dsState.srcName = rootName;
     dsState.dstName = "";
-    dsState.filterFolder = "ALL";
-    dsState.items = collected.map((c, idx) => {
-      const parts = c.relPath.split("/");
-      const relWithoutRoot = parts.length > 1 ? parts.slice(1).join("/") : c.relPath;
-      const relDir = relWithoutRoot.includes("/") ? relWithoutRoot.slice(0, relWithoutRoot.lastIndexOf("/")) : "";
-      const cls = classifyDocFile(c.file.name, relDir);
-      return {
-        id: "f_" + (idx + 1),
-        name: c.file.name,
-        relPath: relWithoutRoot,
-        size: c.file.size || 0,
-        fileHandle: null,
-        parentHandle: null,
-        fileObj: c.file,
-        targetFolder: cls.folder,
-        reason: cls.reason,
-        isAI: false,
-        checked: true,
-        alreadySorted: false
-      };
-    });
-    autoDetectProjectFromFolder(rootName);
-    renderDocSortUI();
-    showToast(`Đã quét ${dsState.items.length} file (chế độ xem trước & xuất script .ps1)!`);
-  }
+    dsState.filterKey = "ALL";
+    autoDetectBatchMeta(rootName, collected.map((c) => c.relPath));
 
-  function autoDetectProjectFromFolder(folderName) {
-    const low = stripVN(folderName);
-    const projSel = document.getElementById("ds-project");
-    if (!projSel) return;
-    if (low.includes("70ts")) projSel.value = "DA1";
-    else if (low.includes("cctm")) projSel.value = "DA2";
+    dsState.items = collected
+      .filter((c) => DOC_TEXT_EXTS.has(getFileExt(c.file.name)))
+      .map((c, idx) => {
+        const parts = c.relPath.split("/");
+        const relWithoutRoot = parts.length > 1 ? parts.slice(1).join("/") : c.relPath;
+        const relDir = relWithoutRoot.includes("/") ? relWithoutRoot.slice(0, relWithoutRoot.lastIndexOf("/")) : "";
+        const cls = classifyCDEEntry(c.file.name, relDir, false);
+        return {
+          id: "f_" + (idx + 1),
+          kind: "file",
+          name: c.file.name,
+          relPath: relWithoutRoot,
+          size: c.file.size || 0,
+          fileHandle: null,
+          dirHandle: null,
+          parentHandle: null,
+          fileObj: c.file,
+          targetPath: cls.targetPath,
+          itemDate: extractDateFromText(c.file.name) || extractDateFromText(relDir),
+          stageLocked: cls.stageLocked,
+          reason: cls.reason,
+          isAI: false,
+          checked: true,
+          alreadySorted: false
+        };
+      });
+    renderDocSortUI();
+    showToast(`Đã quét ${dsState.items.length} văn bản (chế độ xem trước & xuất script .ps1)!`);
   }
 
   function getFilteredDocItems() {
-    if (dsState.filterFolder === "ALL") return dsState.items;
-    return dsState.items.filter((it) => it.targetFolder === dsState.filterFolder);
+    if (dsState.filterKey === "ALL") return dsState.items;
+    return dsState.items.filter((it) => it.targetPath === dsState.filterKey);
   }
 
   function renderDocSortUI() {
@@ -2946,7 +3004,7 @@
       srcLabel.innerHTML = `Chưa chọn thư mục nào. Bấm <b>📂 Chọn thư mục hồ sơ</b> (hoặc kéo thả thư mục vào bảng bên dưới).`;
       dstLabel.textContent = "";
       chipsEl.innerHTML = "";
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:34px 16px;color:var(--text-muted)">📂 Bấm <b>Chọn thư mục hồ sơ</b> ở trên (khuyên dùng Chrome/Edge để sắp xếp trực tiếp vào ổ đĩa) hoặc kéo thả thư mục vào đây.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:34px 16px;color:var(--text-muted)">📂 Bấm <b>Chọn thư mục hồ sơ</b> ở trên (khuyên dùng Chrome/Edge) để quét &amp; xếp theo chuẩn CDE 3 cấp.</td></tr>`;
       btnRun.disabled = true;
       btnAI.disabled = true;
       btnExp.disabled = true;
@@ -2956,16 +3014,12 @@
 
     const dirCount = dsState.items.filter((i) => i.kind === "directory").length;
     const fileCount = total - dirCount;
-    const totalSize = dsState.items.reduce((s, i) => s + (i.size || 0), 0);
-    const countDesc = dirCount > 0
-      ? `<b>${dirCount}</b> thư mục · <b>${fileCount}</b> văn bản`
-      : `<b>${total}</b> file (${formatBytes(totalSize)})`;
-    srcLabel.innerHTML = `📂 Thư mục nguồn: <b>${escapeHTML(dsState.srcName)}</b> · ${countDesc} · Đã chọn: <b>${selectedCount}</b>`;
+    srcLabel.innerHTML = `📂 Nguồn: <b>${escapeHTML(dsState.srcName)}</b> · <b>${dirCount}</b> gói thư mục · <b>${fileCount}</b> văn bản · Chọn: <b>${selectedCount}</b>`;
     dstLabel.textContent = dsState.dstHandle
-      ? `→ Đích: ${dsState.dstName}`
+      ? `→ Master đích: ${dsState.dstName}`
       : dsState.srcHandle
-        ? `→ Sắp xếp ngay trong "${dsState.srcName}"`
-        : "→ Chế độ xem trước (tải script .ps1 để chạy trên Windows)";
+        ? `→ Tạo cây 3 cấp trong "${dsState.srcName}"`
+        : "→ Chế độ xem trước (tải script .ps1)";
 
     btnAI.disabled = false;
     btnExp.disabled = false;
@@ -2973,71 +3027,84 @@
     if (dsState.srcHandle) {
       btnRun.disabled = selectedCount === 0 || dsState.isRunning;
       btnRun.textContent = `🚀 Bắt đầu sắp xếp (${selectedCount} mục)`;
-      hintEl.textContent = "Giữ nguyên cấu trúc thư mục bản vẽ · Chỉ tách văn bản lẻ · Tự động đổi tên nếu trùng";
+      hintEl.textContent = "Chuẩn 3 cấp Giai đoạn → Bộ môn → YYYY-MM-DD · Giữ trọn gói bản vẽ · Tự đẩy đợt cũ vào 99_BanCu";
     } else {
       btnRun.disabled = !document.getElementById("ds-create-task").checked || dsState.isRunning;
       btnRun.textContent = "📋 Ghi nhận vào Office 3D";
       hintEl.textContent = "Trình duyệt không cho ghi ổ đĩa trực tiếp — bấm 📜 Tải script (.ps1) để tự sắp xếp 1 click trên Windows";
     }
 
-    // Thống kê chips theo từng thư mục đích
+    // Thống kê chips theo nhánh đích
     const counts = {};
     dsState.items.forEach((it) => {
-      counts[it.targetFolder] = (counts[it.targetFolder] || 0) + 1;
+      counts[it.targetPath] = (counts[it.targetPath] || 0) + 1;
     });
     const chipHtml = [
-      `<button class="ds-chip ${dsState.filterFolder === "ALL" ? "on" : ""}" data-folder="ALL">Tất cả <b>${total}</b></button>`
+      `<button class="ds-chip ${dsState.filterKey === "ALL" ? "on" : ""}" data-key="ALL">Tất cả <b>${total}</b></button>`
     ];
-    DOC_MASTER_FOLDERS.forEach((f) => {
-      if (counts[f.id]) {
+    Object.keys(counts)
+      .sort()
+      .forEach((k) => {
+        const shortK = k.replace("01_ThietKe_", "").replace("02_ThietKe_", "").replace("03_ThietKe_", "");
         chipHtml.push(
-          `<button class="ds-chip ${dsState.filterFolder === f.id ? "on" : ""}" data-folder="${f.id}">${escapeHTML(f.id)} <b>${counts[f.id]}</b></button>`
+          `<button class="ds-chip ${dsState.filterKey === k ? "on" : ""}" data-key="${escapeHTML(k)}">${escapeHTML(shortK)} <b>${counts[k]}</b></button>`
         );
-      }
-    });
+      });
     chipsEl.innerHTML = chipHtml.join("");
     chipsEl.querySelectorAll(".ds-chip").forEach((btn) => {
       btn.addEventListener("click", () => {
-        dsState.filterFolder = btn.dataset.folder;
+        dsState.filterKey = btn.dataset.key;
         renderDocSortUI();
       });
     });
 
-    // Bảng danh sách file
     const visible = getFilteredDocItems();
     const checkAllEl = document.getElementById("ds-check-all");
-    if (checkAllEl) {
-      checkAllEl.checked = visible.length > 0 && visible.every((it) => it.checked);
-    }
+    if (checkAllEl) checkAllEl.checked = visible.length > 0 && visible.every((it) => it.checked);
 
-    const folderOptionsHtml = (selectedId) =>
-      DOC_MASTER_FOLDERS.map(
-        (f) => `<option value="${f.id}" ${f.id === selectedId ? "selected" : ""}>${escapeHTML(f.label)}</option>`
-      ).join("");
+    // Nhóm <optgroup> cho dropdown chọn nhánh đích 3 cấp
+    const groups = {};
+    DOC_CDE_TARGETS.forEach((t) => {
+      if (!groups[t.group]) groups[t.group] = [];
+      groups[t.group].push(t);
+    });
+    const buildSelectOptions = (selectedPath) =>
+      Object.keys(groups)
+        .map(
+          (g) =>
+            `<optgroup label="${escapeHTML(g)}">` +
+            groups[g]
+              .map((t) => `<option value="${escapeHTML(t.id)}" ${t.id === selectedPath ? "selected" : ""}>${escapeHTML(t.label)}</option>`)
+              .join("") +
+            `</optgroup>`
+        )
+        .join("");
 
     tbody.innerHTML = visible
-      .map(
-        (it) => `
+      .map((it) => {
+        const datedName = buildDatedDestName(it.name, it.itemDate);
+        const destPreview = `${it.targetPath}/${datedName}${it.kind === "directory" ? "/" : ""}`;
+        return `
       <tr style="${it.checked ? "" : "opacity:0.55"}">
         <td style="text-align:center">
           <input type="checkbox" class="ds-row-cb" data-id="${it.id}" ${it.checked ? "checked" : ""} style="accent-color:var(--accent)" />
         </td>
         <td>
           <div class="ds-file-name">${it.kind === "directory" ? "📁 " : "📄 "}${escapeHTML(it.name)}</div>
-          <div class="ds-file-path">${escapeHTML(it.relPath)}</div>
+          <div class="ds-file-path">Gốc: ${escapeHTML(it.relPath)}</div>
+          <div class="ds-dest-preview">→ ${escapeHTML(destPreview)}</div>
         </td>
-        <td style="white-space:nowrap">${it.kind === "directory" ? '<span style="color:var(--accent);font-weight:600">Thư mục</span>' : (it.size ? formatBytes(it.size) : "Văn bản")}</td>
+        <td style="white-space:nowrap">${it.kind === "directory" ? '<span style="color:var(--accent);font-weight:600">Gói thư mục</span>' : (it.size ? formatBytes(it.size) : "Văn bản")}</td>
         <td>
           <select class="field-input ds-row-sel" data-id="${it.id}" style="padding:4px 6px;font-size:11px">
-            ${folderOptionsHtml(it.targetFolder)}
+            ${buildSelectOptions(it.targetPath)}
           </select>
         </td>
         <td>
           <span class="ds-reason-tag ${it.isAI ? "ai" : ""}">${escapeHTML(it.reason)}</span>
         </td>
-      </tr>
-    `
-      )
+      </tr>`;
+      })
       .join("");
 
     tbody.querySelectorAll(".ds-row-cb").forEach((cb) => {
@@ -3053,7 +3120,8 @@
       sel.addEventListener("change", () => {
         const item = dsState.items.find((x) => x.id === sel.dataset.id);
         if (item) {
-          item.targetFolder = sel.value;
+          item.targetPath = sel.value;
+          item.stageLocked = true;
           item.reason = "Chỉnh thủ công";
           item.isAI = false;
           item.checked = true;
@@ -3092,7 +3160,8 @@
         }
       } catch (_) {}
 
-      const folderDesc = DOC_MASTER_FOLDERS.map((f) => `- ${f.id}: ${f.label}`).join("\n");
+      const targetListDesc = DOC_CDE_TARGETS.map((t) => `- ${t.id}`).join("\n");
+      const defaultStage = getDefaultStageId();
       const BATCH_SIZE = 100;
       let updated = 0;
       let activeModel = null;
@@ -3103,17 +3172,15 @@
 
         const listPayload = batch.map((i) => ({ id: i.id, type: i.kind === "directory" ? "folder" : "document", name: i.name, path: i.relPath }));
         const promptText =
-          `Bạn là Trưởng phòng Quản lý Thiết kế xây dựng (QLTK) nhiều kinh nghiệm.\n` +
-          `Hãy phân loại từng file hồ sơ sau vào ĐÚNG 1 trong các thư mục chuẩn:\n${folderDesc}\n\n` +
-          `NGUYÊN TẮC BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI):\n` +
-          `1. BỘ MÔN LUÔN THẮNG ĐỊNH DẠNG FILE: Nếu tên file HOẶC thư mục cha chứa nó có tên/mã bộ môn (VD: "KẾT CẤU", "2. KẾT CẤU", "-DD-S", "-S-", "TKTC", "KIẾN TRÚC", "-DD-A", "-A-", "MEP", "-M-", "-E-", "-P-", "PCCC", "-FP-", "NỘI THẤT", "CẢNH QUAN"), thì TẤT CẢ các file thuộc bộ môn đó (kể cả email .msg/.eml, file nén .rar/.zip, thuyết minh .docx, bảng tính .xlsx, bản vẽ .pdf/.dwg) PHẢI đưa vào ĐÚNG thư mục bộ môn đó!\n` +
-          `   - Ví dụ: "2. KẾT CẤU/.../RE_ 70 TSON- HỒ SƠ KẾT CẤU - TKTC TẦNG 3.msg" -> BẮT BUỘC là "02_KetCau" (TUYỆT ĐỐI KHÔNG đưa vào "07_ThuyetMinh_BaoCao" chỉ vì là đuôi .msg!).\n` +
-          `2. THƯ MỤC CON GẦN FILE THẮNG THƯ MỤC GỐC BÊN NGOÀI: Bỏ qua các từ khóa chung ở thư mục cấp ngoài như "03_THIET KE & PHE DUYET", "TKKT", "BVTC", "TRINH DUYET" nếu bên trong đã có thư mục bộ môn cụ thể.\n` +
-          `3. Chỉ đưa vào "07_ThuyetMinh_BaoCao" khi đó là báo cáo/thuyết minh/RFI/email TỔNG HỢP CHUNG cả dự án và KHÔNG ghi rõ thuộc riêng bộ môn kỹ thuật nào.\n` +
-          `4. Chỉ đưa vào "00_PhapLy" khi là GPXD, Hợp đồng, Quyết định phê duyệt, Công văn cơ quan nhà nước, Thẩm định/Thẩm tra pháp lý.\n` +
-          `5. File mô hình BIM (.rvt, .rfa, .ifc, .nwd, .nwc) -> "08_BIM_Revit_MoHinh". File bản cũ/backup (.bak, old, supersede) -> "99_BanCu_Tam".\n\n` +
-          `Danh sách file (JSON):\n${JSON.stringify(listPayload)}\n\n` +
-          `Trả về duy nhất 1 JSON object hợp lệ không markdown dạng {"f_1":"02_KetCau","f_2":"01_KienTruc",...}.`;
+          `Bạn là Trưởng phòng Quản lý Thiết kế xây dựng (QLTK) theo chuẩn CDE 3 cấp (Giai đoạn -> Bộ môn -> Đợt).\n` +
+          `Giai đoạn mặc định của đợt này là: ${defaultStage}.\n` +
+          `Hãy ánh xạ mỗi mục dưới đây vào ĐÚNG 1 đường dẫn đích hợp lệ trong danh sách sau:\n${targetListDesc}\n\n` +
+          `NGUYÊN TẮC BẮT BUỘC:\n` +
+          `1. BỘ MÔN LUÔN THẮNG ĐỊNH DẠNG FILE: Nếu tên hoặc đường dẫn ghi rõ bộ môn (KẾT CẤU / DD-S / -S- / TKTC -> 02_KetCau; KIẾN TRÚC / DD-A -> 01_KienTruc; MEP / -M- / -E- / -P- -> 03_MEP; PCCC / -FP- -> 04_PCCC; NỘI THẤT / CẢNH QUAN -> 05_NoiThat_CanhQuan), thì mọi gói thư mục hoặc file (kể cả .msg, .docx, .rar, .pdf) đều phải về đúng nhánh [Giai đoạn]/[Bộ môn].\n` +
+          `2. Xác định đúng Giai đoạn nếu đường dẫn có TKCS/SD -> 01_ThietKe_TKCS, TKKT/DD -> 02_ThietKe_TKKT, BVTC/CD/TKTC -> 03_ThietKe_BVTC; nếu không rõ thì dùng ${defaultStage}.\n` +
+          `3. Pháp lý / GPXD / Hợp đồng -> 00_PhapLy_HopDong. Thẩm tra / Thẩm định SXD / Thẩm duyệt PCCC -> 04_ThamDinh_ThamTra_PCCC. Dự toán / BOQ / HSMT -> 05_DuToan_QS_DauThau. RFI / Công văn / Biên bản họp -> 06_QuanLy_RFI_BienBan.\n\n` +
+          `Danh sách mục (JSON):\n${JSON.stringify(listPayload)}\n\n` +
+          `Trả về duy nhất 1 JSON object không markdown dạng {"d_1":"02_ThietKe_TKKT/02_KetCau","f_2":"00_PhapLy_HopDong",...}.`;
 
         const tryModels = activeModel ? [activeModel, ...modelNames.filter((m) => m !== activeModel)] : modelNames;
         let outText = "";
@@ -3155,16 +3222,16 @@
 
         batch.forEach((it) => {
           let suggested = mapping[it.id];
-          if (suggested && DOC_MASTER_IDS.has(suggested)) {
-            // Hậu kiểm thông minh: Nếu AI vẫn lỡ đẩy file có tên/thư mục bộ môn rõ ràng sang Thuyết minh hoặc Khác -> tự kéo về đúng bộ môn!
-            if (suggested === "07_ThuyetMinh_BaoCao" || suggested === "98_Khac_ChuaPhanLoai") {
-              const relDir = it.relPath.includes("/") ? it.relPath.slice(0, it.relPath.lastIndexOf("/")) : "";
-              const strong = detectDisciplineSignal(it.name) || detectDisciplineSignal(relDir);
-              if (strong) {
-                suggested = strong.folder;
+          if (suggested && DOC_CDE_IDS.has(suggested)) {
+            // Hậu kiểm bảo vệ: không để AI đẩy nhầm mục có bộ môn rõ ràng sang Chưa phân loại hay RFI/Thuyết minh
+            if (suggested === "98_ChuaPhanLoai" || suggested === "06_QuanLy_RFI_BienBan" || suggested.endsWith("/00_TongHop_ThuyetMinh")) {
+              const disc = detectDisciplineOnly(it.name) || detectDisciplineOnly(it.relPath);
+              if (disc) {
+                const st = detectStageSignal(it.relPath) || defaultStage;
+                suggested = `${st}/${disc.disc}`;
               }
             }
-            it.targetFolder = suggested;
+            it.targetPath = suggested;
             it.reason = "AI Gemini";
             it.isAI = true;
             updated++;
@@ -3173,13 +3240,22 @@
       }
 
       renderDocSortUI();
-      showToast(`🤖 AI đã phân loại chính xác ${updated} file hồ sơ!`);
+      showToast(`🤖 AI đã rà soát chuẩn CDE cho ${updated} mục!`);
     } catch (err) {
       showToast("Lỗi AI phân loại: " + ((err && err.message) || "Kiểm tra API Key").slice(0, 80));
     } finally {
       btnAI.disabled = false;
       btnAI.textContent = "🤖 AI phân loại";
     }
+  }
+
+  async function ensureNestedDirHandle(rootHandle, slashPath) {
+    let cur = rootHandle;
+    const parts = String(slashPath || "").split("/").filter(Boolean);
+    for (const part of parts) {
+      cur = await cur.getDirectoryHandle(part, { create: true });
+    }
+    return cur;
   }
 
   async function getUniqueFileName(dirHandle, originalName) {
@@ -3214,11 +3290,32 @@
     }
   }
 
+  async function archiveOldSubdirsToBanCu(destDirHandle, incomingNamesSet) {
+    const oldDirs = [];
+    for await (const entry of destDirHandle.values()) {
+      if (entry.kind === "directory" && entry.name !== "99_BanCu" && !incomingNamesSet.has(entry.name)) {
+        oldDirs.push(entry);
+      }
+    }
+    if (!oldDirs.length) return 0;
+    const archiveDir = await destDirHandle.getDirectoryHandle("99_BanCu", { create: true });
+    let moved = 0;
+    for (const oldDir of oldDirs) {
+      try {
+        await copyDirectoryRecursive(oldDir, archiveDir, oldDir.name);
+        await destDirHandle.removeEntry(oldDir.name, { recursive: true });
+        moved++;
+      } catch (err) {
+        console.warn("Archive old dir warning:", oldDir.name, err);
+      }
+    }
+    return moved;
+  }
+
   async function runDocSort() {
     const selected = dsState.items.filter((i) => i.checked);
     const createTask = document.getElementById("ds-create-task").checked;
 
-    // Nếu ở chế độ fallback (không có srcHandle), chỉ ghi nhận đầu việc vào Office 3D
     if (!dsState.srcHandle) {
       if (createTask) {
         createDocSortOfficeTask(dsState.items);
@@ -3228,16 +3325,16 @@
     }
 
     if (!selected.length) return;
-    const mode = document.getElementById("ds-mode").value; // copy | move
+    const mode = document.getElementById("ds-mode").value;
+    const archiveOld = !!(document.getElementById("ds-archive-old") && document.getElementById("ds-archive-old").checked);
     const targetRoot = dsState.dstHandle || dsState.srcHandle;
 
     if (mode === "move") {
-      if (!confirm(`Bạn chọn DI CHUYỂN ${selected.length} mục (thư mục/văn bản) sang các thư mục chuẩn và xóa ở vị trí cũ. Tiếp tục?`)) {
+      if (!confirm(`Bạn chọn DI CHUYỂN ${selected.length} mục vào cây chuẩn 3 cấp và xóa ở vị trí cũ. Tiếp tục?`)) {
         return;
       }
     }
 
-    // Kiểm tra quyền ghi
     try {
       if (targetRoot.requestPermission) {
         const perm = await targetRoot.requestPermission({ mode: "readwrite" });
@@ -3266,38 +3363,54 @@
     progWrap.style.display = "block";
     btnRun.disabled = true;
 
+    // Gom danh sách tên thư mục đợt mới theo từng nhánh đích để tự động đẩy đợt cũ vào 99_BanCu (chỉ làm 1 lần mỗi nhánh)
+    const incomingByPath = {};
+    selected.forEach((it) => {
+      if (it.kind === "directory") {
+        if (!incomingByPath[it.targetPath]) incomingByPath[it.targetPath] = new Set();
+        incomingByPath[it.targetPath].add(buildDatedDestName(it.name, it.itemDate));
+      }
+    });
+
     const dirCache = {};
+    const archivedPaths = new Set();
     let okCount = 0;
     let errCount = 0;
+    let archivedCount = 0;
 
     for (let i = 0; i < selected.length; i++) {
       const it = selected[i];
+      const datedName = buildDatedDestName(it.name, it.itemDate);
       const pct = Math.round(((i + 1) / selected.length) * 100);
       progFill.style.width = pct + "%";
-      progText.textContent = `(${i + 1}/${selected.length}) Đang ${mode === "move" ? "di chuyển" : "sao chép"} ${it.kind === "directory" ? "thư mục" : "văn bản"}: ${it.name} → ${it.targetFolder}/`;
+      progText.textContent = `(${i + 1}/${selected.length}) Đang ${mode === "move" ? "di chuyển" : "sao chép"}: ${datedName} → ${it.targetPath}/`;
 
       try {
-        if (!dirCache[it.targetFolder]) {
-          dirCache[it.targetFolder] = await targetRoot.getDirectoryHandle(it.targetFolder, { create: true });
+        if (!dirCache[it.targetPath]) {
+          dirCache[it.targetPath] = await ensureNestedDirHandle(targetRoot, it.targetPath);
         }
-        const destDir = dirCache[it.targetFolder];
+        const destDir = dirCache[it.targetPath];
+
+        // Tự động đẩy các gói đợt cũ hơn trong cùng bộ môn vào 99_BanCu
+        if (archiveOld && it.kind === "directory" && it.targetPath.includes("/") && !archivedPaths.has(it.targetPath)) {
+          archivedPaths.add(it.targetPath);
+          archivedCount += await archiveOldSubdirsToBanCu(destDir, incomingByPath[it.targetPath] || new Set());
+        }
 
         if (it.kind === "directory" && it.dirHandle) {
-          await copyDirectoryRecursive(it.dirHandle, destDir, it.name);
+          await copyDirectoryRecursive(it.dirHandle, destDir, datedName);
           if (mode === "move" && it.parentHandle && it.parentHandle.removeEntry) {
             try {
               await it.parentHandle.removeEntry(it.name, { recursive: true });
             } catch (_) {}
           }
         } else {
-          const finalName = await getUniqueFileName(destDir, it.name);
+          const finalName = await getUniqueFileName(destDir, datedName);
           const destFileHandle = await destDir.getFileHandle(finalName, { create: true });
           const srcFile = await it.fileHandle.getFile();
-
           const writable = await destFileHandle.createWritable();
           await writable.write(srcFile);
           await writable.close();
-
           if (mode === "move" && it.parentHandle && it.parentHandle.removeEntry) {
             try {
               await it.parentHandle.removeEntry(it.name);
@@ -3317,13 +3430,14 @@
     }
 
     dsState.isRunning = false;
-    progText.textContent = `✅ Hoàn tất! Thành công ${okCount}/${selected.length} mục${errCount ? ` · Lỗi: ${errCount}` : ""}.`;
+    const archMsg = archivedCount ? ` · Đã cất ${archivedCount} đợt cũ vào 99_BanCu` : "";
+    progText.textContent = `✅ Hoàn tất! Thành công ${okCount}/${selected.length} mục${archMsg}${errCount ? ` · Lỗi: ${errCount}` : ""}.`;
     renderDocSortUI();
 
     if (createTask && okCount > 0) {
       createDocSortOfficeTask(selected);
     }
-    showToast(`✅ Đã sắp xếp xong ${okCount} mục vào cây thư mục chuẩn!`);
+    showToast(`✅ Đã sắp xếp chuẩn 3 cấp ${okCount} mục${archMsg}!`);
   }
 
   function createDocSortOfficeTask(items) {
@@ -3335,15 +3449,16 @@
 
     const counts = {};
     items.forEach((it) => {
-      counts[it.targetFolder] = (counts[it.targetFolder] || 0) + 1;
+      counts[it.targetPath] = (counts[it.targetPath] || 0) + 1;
     });
     const summaryParts = Object.keys(counts)
       .sort()
       .map((k) => `${k}: ${counts[k]}`);
 
+    const batchDate = (document.getElementById("ds-batch-date") && document.getElementById("ds-batch-date").value) || new Date().toISOString().slice(0, 10);
     const task = {
       id: "t_" + Date.now(),
-      title: `Tiếp nhận & sắp xếp thư mục hồ sơ "${dsState.srcName}" (${items.length} file)`,
+      title: `Tiếp nhận & sắp xếp hồ sơ đợt ${batchDate} · "${dsState.srcName}" (${items.length} mục)`,
       project: document.getElementById("ds-project").value || "CHUNG",
       stage: document.getElementById("ds-stage").value || "TKKT",
       category: "Hồ sơ trình duyệt",
@@ -3353,7 +3468,7 @@
       due: new Date().toISOString().slice(0, 10),
       priority: "normal",
       driveUrl: document.getElementById("ds-drive").value.trim(),
-      note: `Đã phân loại vào cây thư mục chuẩn: ${summaryParts.join(" · ")}`,
+      note: `Đã phân loại chuẩn CDE 3 cấp: ${summaryParts.join(" · ")}`,
       createdAt: new Date().toISOString(),
       done: false
     };
@@ -3371,17 +3486,18 @@
   function exportDocSortExcel() {
     if (!dsState.items.length) return;
     const rowsHtml = dsState.items
-      .map(
-        (it, i) => `
+      .map((it, i) => {
+        const destPreview = `${it.targetPath}/${buildDatedDestName(it.name, it.itemDate)}`;
+        return `
       <tr>
         <td style="text-align:center">${i + 1}</td>
+        <td>${it.kind === "directory" ? "Gói thư mục" : "Văn bản"}</td>
         <td>${escapeHTML(it.name)}</td>
         <td>${escapeHTML(it.relPath)}</td>
-        <td style="text-align:right">${formatBytes(it.size)}</td>
-        <td><b>${escapeHTML(it.targetFolder)}</b></td>
+        <td><b>${escapeHTML(destPreview)}</b></td>
         <td>${escapeHTML(it.reason)}</td>
-      </tr>`
-      )
+      </tr>`;
+      })
       .join("");
 
     const html = `
@@ -3392,8 +3508,8 @@
         th { background: #1e3a8a; color: #fff; }
       </style></head>
       <body><table>
-        <tr><td colspan="6" style="border:none;font-size:13pt;font-weight:bold;padding:8px">DANH MỤC KIỂM KÊ &amp; PHÂN LOẠI HỒ SƠ: ${escapeHTML(dsState.srcName)}</td></tr>
-        <tr><th>STT</th><th>Tên file</th><th>Đường dẫn gốc</th><th>Dung lượng</th><th>Thư mục chuẩn</th><th>Ghi chú phân loại</th></tr>
+        <tr><td colspan="6" style="border:none;font-size:13pt;font-weight:bold;padding:8px">DANH MỤC KIỂM KÊ HỒ SƠ CHUẨN CDE 3 CẤP: ${escapeHTML(dsState.srcName)}</td></tr>
+        <tr><th>STT</th><th>Loại</th><th>Tên gói / Văn bản</th><th>Đường dẫn gốc</th><th>Đường dẫn đích chuẩn (3 cấp)</th><th>Ghi chú</th></tr>
         ${rowsHtml}
       </table></body></html>`;
 
@@ -3401,10 +3517,10 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `DanhMuc_HoSo_${dsState.srcName.replace(/[^\w\-]+/g, "_")}_${new Date().toISOString().slice(0, 10)}.xls`;
+    a.download = `DanhMuc_HoSo_CDE_${dsState.srcName.replace(/[^\w\-]+/g, "_")}_${new Date().toISOString().slice(0, 10)}.xls`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("Đã xuất file Excel Danh mục Hồ sơ!");
+    showToast("Đã xuất file Excel Danh mục Hồ sơ chuẩn CDE!");
   }
 
   function downloadDocSortScript() {
@@ -3413,7 +3529,7 @@
     const mode = document.getElementById("ds-mode").value;
     const cmd = mode === "move" ? "Move-Item" : "Copy-Item";
     const lines = [
-      "# Script tu dong sap xep ho so - Tao boi Virtual Office 3D",
+      "# Script tu dong sap xep ho so chuan CDE 3 cap - Tao boi Virtual Office 3D",
       "# Cach dung: Dat file .ps1 nay ben trong thu muc ho so nguon, chuot phai -> Run with PowerShell",
       '$ErrorActionPreference = "Continue"',
       "$root = $PSScriptRoot",
@@ -3421,22 +3537,24 @@
     ];
     selected.forEach((it) => {
       const safeRel = it.relPath.replace(/\//g, "\\").replace(/'/g, "''");
-      const safeDst = it.targetFolder.replace(/'/g, "''");
+      const safeDstDir = it.targetPath.replace(/\//g, "\\").replace(/'/g, "''");
+      const datedName = buildDatedDestName(it.name, it.itemDate).replace(/'/g, "''");
       const recFlag = (mode === "copy" && it.kind === "directory") ? " -Recurse" : "";
       lines.push(`$src = Join-Path $root '${safeRel}'`);
-      lines.push(`$dstDir = Join-Path $root '${safeDst}'`);
-      lines.push(`if (Test-Path -LiteralPath $src) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null; ${cmd} -LiteralPath $src -Destination $dstDir${recFlag} -Force }`);
+      lines.push(`$dstDir = Join-Path $root '${safeDstDir}'`);
+      lines.push(`$dstFull = Join-Path $dstDir '${datedName}'`);
+      lines.push(`if (Test-Path -LiteralPath $src) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null; ${cmd} -LiteralPath $src -Destination $dstFull${recFlag} -Force }`);
     });
-    lines.push('Write-Host "Hoan tat sap xep ho so!" -ForegroundColor Green');
+    lines.push('Write-Host "Hoan tat sap xep ho so chuan CDE 3 cap!" -ForegroundColor Green');
     lines.push("Pause");
 
     const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/plain;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `SapXep_HoSo_${dsState.srcName.replace(/[^\w\-]+/g, "_")}.ps1`;
+    a.download = `SapXep_CDE_${dsState.srcName.replace(/[^\w\-]+/g, "_")}.ps1`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast("Đã tải script PowerShell (.ps1) — đặt vào thư mục hồ sơ rồi chạy!");
+    showToast("Đã tải script PowerShell (.ps1) chuẩn CDE 3 cấp!");
   }
 })();
