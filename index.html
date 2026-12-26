@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261226_07" />
+  <link rel="stylesheet" href="styles.css?v=20261226_08" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -607,6 +607,14 @@
         </div>
       </div>
 
+      <!-- Thanh dán Link Google Drive trực tiếp (Cloud-to-Cloud không cần tải về máy) -->
+      <div class="ds-gdrive-bar">
+        <span style="font-size:13px" title="Nhận trực tiếp từ Link Google Drive của TVTK/đối tác">☁️</span>
+        <input id="ds-gdrive-url" class="field-input" type="url" placeholder="Dán Link Google Drive của TVTK gửi (thư mục hoặc file) để tự lưu &amp; sắp xếp thẳng về Drive của bạn..." style="flex:1;height:30px;font-size:11.5px" />
+        <button id="btn-ds-scan-gdrive" class="btn-primary" style="height:30px;padding:0 11px;font-size:11.5px;white-space:nowrap">☁️ Quét link Drive</button>
+        <button id="btn-ds-gdrive-help" class="icon-btn" style="height:30px;padding:0 9px;font-size:11px;white-space:nowrap" title="Hướng dẫn gắn Google Apps Script miễn phí (cài 1 lần trong 3 phút)">⚙️ Cài Drive</button>
+      </div>
+
       <!-- Thanh 3 thông tin cốt lõi: Giai đoạn · Ngày phát hành · Tự đẩy bản cũ -->
       <div class="ds-meta-bar">
         <div class="ds-meta-item">
@@ -741,6 +749,12 @@
       <div class="section-label">Gemini API Key (miễn phí · để AI đọc ảnh chụp Zalo)</div>
       <input id="cfg-gemini-key" class="field-input" type="password" placeholder="AIzaSy... (lấy miễn phí tại aistudio.google.com)" style="margin-bottom:8px" />
 
+      <div class="section-label">☁️ Google Drive Sorter · Web App URL (Apps Script · Nhận link Drive không cần tải về)</div>
+      <input id="cfg-gdrive-api" class="field-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" style="margin-bottom:8px" />
+
+      <div class="section-label">📁 Thư mục Master mặc định trên Google Drive (Đường dẫn hoặc Link Drive)</div>
+      <input id="cfg-gdrive-master" class="field-input" type="text" placeholder="VD: HUD405/HoSo_QLTK_Master hoặc Link thư mục Master trên Drive" style="margin-bottom:8px" />
+
       <div class="section-label">Webhook / API URL (Giai đoạn 2 · Tùy chọn)</div>
       <input id="webhook-input" class="field-input" type="url" placeholder="https://script.google.com/macros/s/.../exec" />
 
@@ -791,9 +805,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261226_07"></script>
-  <script src="office3d.js?v=20261226_07"></script>
-  <script src="supabase_sync.js?v=20261226_07"></script>
-  <script src="app.js?v=20261226_07"></script>
+  <script src="data.js?v=20261226_08"></script>
+  <script src="office3d.js?v=20261226_08"></script>
+  <script src="supabase_sync.js?v=20261226_08"></script>
+  <script src="app.js?v=20261226_08"></script>
 </body>
 </html>

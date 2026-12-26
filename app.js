@@ -1151,6 +1151,10 @@
       document.getElementById("cfg-da1").value = getProjectName("DA1");
       document.getElementById("cfg-da2").value = getProjectName("DA2");
       document.getElementById("cfg-gemini-key").value = localStorage.getItem("glabim_gemini_key") || "";
+      const gdApiEl = document.getElementById("cfg-gdrive-api");
+      const gdMasterEl = document.getElementById("cfg-gdrive-master");
+      if (gdApiEl) gdApiEl.value = localStorage.getItem("glabim_gdrive_api_url") || "";
+      if (gdMasterEl) gdMasterEl.value = localStorage.getItem("glabim_gdrive_master_dst") || "";
       document.getElementById("webhook-input").value = officeData.webhookUrl || "";
       renderUserMapUI();
       syncModal.classList.add("open");
@@ -1195,6 +1199,12 @@
       const gKey = document.getElementById("cfg-gemini-key").value.trim();
       if (gKey) localStorage.setItem("glabim_gemini_key", gKey);
       else localStorage.removeItem("glabim_gemini_key");
+      const gdApi = (document.getElementById("cfg-gdrive-api") && document.getElementById("cfg-gdrive-api").value.trim()) || "";
+      const gdMaster = (document.getElementById("cfg-gdrive-master") && document.getElementById("cfg-gdrive-master").value.trim()) || "";
+      if (gdApi) localStorage.setItem("glabim_gdrive_api_url", gdApi);
+      else localStorage.removeItem("glabim_gdrive_api_url");
+      if (gdMaster) localStorage.setItem("glabim_gdrive_master_dst", gdMaster);
+      else localStorage.removeItem("glabim_gdrive_master_dst");
       officeData.webhookUrl = document.getElementById("webhook-input").value.trim();
 
       saveData(false);
@@ -2783,6 +2793,23 @@
     document.getElementById("btn-ds-export-list").addEventListener("click", exportDocSortExcel);
     document.getElementById("btn-ds-download-script").addEventListener("click", downloadDocSortScript);
     document.getElementById("btn-ds-run").addEventListener("click", runDocSort);
+
+    const btnScanGDrive = document.getElementById("btn-ds-scan-gdrive");
+    if (btnScanGDrive) btnScanGDrive.addEventListener("click", scanFromGoogleDriveLink);
+    const gdriveUrlInp = document.getElementById("ds-gdrive-url");
+    if (gdriveUrlInp) {
+      gdriveUrlInp.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") scanFromGoogleDriveLink();
+      });
+    }
+    const btnGDriveHelp = document.getElementById("btn-ds-gdrive-help");
+    if (btnGDriveHelp) {
+      btnGDriveHelp.addEventListener("click", () => {
+        window.open("google_drive_sorter.gs", "_blank");
+        document.getElementById("btn-sync").click();
+        showToast("Đã mở mã Google Apps Script ở tab mới & mở ⚙️ Cấu hình để bạn dán Web App URL!");
+      });
+    }
   }
 
   function openDocSortModal(preferredRoomId) {
@@ -2851,6 +2878,8 @@
   }
 
   async function loadFromDirectoryHandle(dirHandle) {
+    dsState.isGDrive = false;
+    dsState.gdriveSourceUrl = "";
     dsState.srcHandle = dirHandle;
     dsState.srcName = dirHandle.name;
     dsState.dstHandle = null;
@@ -3032,6 +3061,8 @@
   }
 
   function loadFromCollectedFiles(collected, rootName) {
+    dsState.isGDrive = false;
+    dsState.gdriveSourceUrl = "";
     dsState.srcHandle = null;
     dsState.dstHandle = null;
     dsState.srcName = rootName;
@@ -3182,6 +3213,91 @@
     showToast(`Đã gom gọn: ${dirCnt} gói thư mục & ${fileCnt} văn bản lẻ!`);
   }
 
+  async function scanFromGoogleDriveLink() {
+    const urlInp = document.getElementById("ds-gdrive-url");
+    const sourceUrl = (urlInp && urlInp.value.trim()) || "";
+    if (!sourceUrl) {
+      showToast("Hãy dán Link Google Drive của TVTK/đối tác vào ô trống trước nhé!");
+      if (urlInp) urlInp.focus();
+      return;
+    }
+    const apiUrl = (localStorage.getItem("glabim_gdrive_api_url") || "").trim();
+    if (!apiUrl) {
+      showToast("⚠️ Chưa cài Google Apps Script URL! Bấm ⚙️ Cài Drive (hoặc ⚙️ Cấu hình) để dán link Web App.");
+      document.getElementById("btn-sync").click();
+      return;
+    }
+
+    const btn = document.getElementById("btn-ds-scan-gdrive");
+    const scanMode = (document.getElementById("ds-scan-mode") && document.getElementById("ds-scan-mode").value) || "smart";
+    btn.disabled = true;
+    btn.textContent = "☁️ Đang quét Drive...";
+
+    try {
+      const resp = await fetch(apiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify({ action: "scan", sourceUrl, scanMode })
+      });
+      const data = await resp.json();
+      if (!data || !data.ok) {
+        throw new Error((data && data.error) || "Apps Script không phản hồi hợp lệ");
+      }
+
+      dsState.isGDrive = true;
+      dsState.gdriveSourceUrl = sourceUrl;
+      dsState.srcHandle = null;
+      dsState.dstHandle = null;
+      dsState.srcName = data.rootName || "GoogleDrive_Link";
+      dsState.dstPathText = localStorage.getItem("glabim_gdrive_master_dst") || dsState.dstPathText || "HUD405/HoSo_QLTK_Master";
+      dsState.dstName = dsState.dstPathText;
+      dsState.filterKey = "ALL";
+
+      const rawItems = data.items || [];
+      autoDetectBatchMeta(dsState.srcName, rawItems.map((r) => r.relPath));
+
+      dsState.items = rawItems
+        .filter((r) => r.kind === "directory" || scanMode === "deep" || DOC_TEXT_EXTS.has(getFileExt(r.name)))
+        .map((r, idx) => {
+          const relDir = r.relPath.includes("/") ? r.relPath.slice(0, r.relPath.lastIndexOf("/")) : "";
+          const cls = classifyCDEEntry(r.name, relDir, r.kind === "directory");
+          return {
+            id: (r.kind === "directory" ? "d_" : "f_") + (idx + 1),
+            kind: r.kind,
+            driveId: r.driveId,
+            name: r.name,
+            relPath: r.relPath,
+            size: r.size || 0,
+            fileCount: 0,
+            fileHandle: null,
+            dirHandle: null,
+            parentHandle: null,
+            fileObj: null,
+            targetPath: cls.targetPath,
+            itemDate: extractDateFromText(r.name) || extractDateFromText(relDir),
+            parentTag: r.kind === "directory" ? extractContractorTag(r.name, relDir) : "",
+            stageLocked: cls.stageLocked,
+            reason: cls.reason,
+            isAI: false,
+            checked: true,
+            alreadySorted: false
+          };
+        });
+
+      const driveTaskInp = document.getElementById("ds-drive");
+      if (driveTaskInp) driveTaskInp.value = sourceUrl;
+
+      renderDocSortUI();
+      const dirCnt = dsState.items.filter((i) => i.kind === "directory").length;
+      showToast(`☁️ Đã quét xong link Drive "${dsState.srcName}": ${dirCnt} gói thư mục & ${dsState.items.length - dirCnt} văn bản!`);
+    } catch (err) {
+      showToast("Lỗi quét link Drive: " + ((err && err.message) || "Kiểm tra lại Web App URL & quyền chia sẻ link").slice(0, 95));
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "☁️ Quét link Drive";
+    }
+  }
+
   function getFilteredDocItems() {
     if (dsState.filterKey === "ALL") return dsState.items;
     return dsState.items.filter((it) => it.targetPath === dsState.filterKey);
@@ -3215,20 +3331,26 @@
 
     const dirCount = dsState.items.filter((i) => i.kind === "directory").length;
     const fileCount = total - dirCount;
-    srcLabel.innerHTML = `📂 Nguồn: <b>${escapeHTML(dsState.srcName)}</b> · <b>${dirCount}</b> gói thư mục · <b>${fileCount}</b> văn bản · Chọn: <b>${selectedCount}</b>`;
-    dstLabel.textContent = dsState.dstHandle
-      ? `→ Master đích (ghi trực tiếp): ${dsState.dstName}`
-      : dsState.dstPathText
-        ? `→ Master đích (.ps1): ${dsState.dstPathText}`
-        : dsState.srcHandle
-          ? `→ Tạo cây 3 cấp trong "${dsState.srcName}"`
-          : "→ Chế độ xem trước (tải script .ps1)";
+    srcLabel.innerHTML = `${dsState.isGDrive ? "☁️ Link Drive" : "📂 Nguồn"}: <b>${escapeHTML(dsState.srcName)}</b> · <b>${dirCount}</b> gói thư mục · <b>${fileCount}</b> văn bản · Chọn: <b>${selectedCount}</b>`;
+    dstLabel.textContent = dsState.isGDrive
+      ? `→ Lưu thẳng lên Drive Master: ${dsState.dstPathText || "HUD405/HoSo_QLTK_Master"}`
+      : dsState.dstHandle
+        ? `→ Master đích (ghi trực tiếp): ${dsState.dstName}`
+        : dsState.dstPathText
+          ? `→ Master đích (.ps1): ${dsState.dstPathText}`
+          : dsState.srcHandle
+            ? `→ Tạo cây 3 cấp trong "${dsState.srcName}"`
+            : "→ Chế độ xem trước (tải script .ps1)";
 
     btnAI.disabled = false;
     btnExp.disabled = false;
-    btnScript.style.display = "inline-flex";
-    const canWriteDirect = !!(dsState.dstHandle || dsState.srcHandle);
-    if (canWriteDirect) {
+    btnScript.style.display = dsState.isGDrive ? "none" : "inline-flex";
+    const canWriteDirect = !!(dsState.isGDrive || dsState.dstHandle || dsState.srcHandle);
+    if (dsState.isGDrive) {
+      btnRun.disabled = selectedCount === 0 || dsState.isRunning;
+      btnRun.textContent = `☁️ Lưu & Sắp xếp trên Drive (${selectedCount} mục)`;
+      hintEl.textContent = "Sao chép Cloud-to-Cloud trực tiếp trên Google Drive (không tốn băng thông tải về máy) · Tự đồng bộ xuống ổ G:";
+    } else if (canWriteDirect) {
       btnRun.disabled = selectedCount === 0 || dsState.isRunning;
       btnRun.textContent = `🚀 Bắt đầu sắp xếp (${selectedCount} mục)`;
       hintEl.textContent = dsState.dstHandle && !dsState.srcHandle
@@ -3542,9 +3664,96 @@
     return moved;
   }
 
+  async function runGDriveCloudSort(selected, createTask) {
+    const apiUrl = (localStorage.getItem("glabim_gdrive_api_url") || "").trim();
+    if (!apiUrl) {
+      showToast("⚠️ Chưa có Google Apps Script URL trong ⚙️ Cấu hình!");
+      return;
+    }
+    const masterUrlOrPath = dsState.dstPathText || localStorage.getItem("glabim_gdrive_master_dst") || "HUD405/HoSo_QLTK_Master";
+    const archiveOld = !!(document.getElementById("ds-archive-old") && document.getElementById("ds-archive-old").checked);
+
+    dsState.isRunning = true;
+    const progWrap = document.getElementById("ds-progress-wrap");
+    const progFill = document.getElementById("ds-progress-fill");
+    const progText = document.getElementById("ds-progress-text");
+    const btnRun = document.getElementById("btn-ds-run");
+    progWrap.style.display = "block";
+    btnRun.disabled = true;
+
+    const BATCH = 6;
+    let totalOk = 0;
+    let totalErr = 0;
+    let totalArch = 0;
+    let masterUrl = "";
+
+    try {
+      for (let i = 0; i < selected.length; i += BATCH) {
+        const chunk = selected.slice(i, i + BATCH);
+        const pct = Math.round((Math.min(i + BATCH, selected.length) / selected.length) * 100);
+        progFill.style.width = pct + "%";
+        progText.textContent = `☁️ Đang lưu Cloud-to-Cloud (${Math.min(i + BATCH, selected.length)}/${selected.length}) vào "${masterUrlOrPath}"...`;
+
+        const payloadItems = chunk.map((it) => ({
+          driveId: it.driveId,
+          kind: it.kind,
+          name: it.name,
+          targetPath: it.targetPath,
+          destName: buildDatedDestName(it.name, it.itemDate, it.parentTag)
+        }));
+
+        const resp = await fetch(apiUrl, {
+          method: "POST",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify({
+            action: "sort",
+            masterUrlOrPath,
+            archiveOld,
+            items: payloadItems
+          })
+        });
+        const data = await resp.json();
+        if (!data || !data.ok) {
+          throw new Error((data && data.error) || "Lỗi Apps Script khi sao chép trên Drive");
+        }
+        totalOk += data.okCount || 0;
+        totalErr += data.errCount || 0;
+        totalArch += data.archivedCount || 0;
+        if (data.masterUrl) masterUrl = data.masterUrl;
+
+        chunk.forEach((it) => {
+          it.alreadySorted = true;
+          it.checked = false;
+          it.reason = "Đã lưu trên Drive";
+        });
+      }
+
+      if (masterUrl) {
+        const driveInp = document.getElementById("ds-drive");
+        if (driveInp) driveInp.value = masterUrl;
+      }
+      const archMsg = totalArch ? ` · Đã cất ${totalArch} đợt cũ vào 99_BanCu` : "";
+      progText.textContent = `✅ Hoàn tất Cloud-to-Cloud! Đã lưu ${totalOk}/${selected.length} mục lên Google Drive${archMsg}${totalErr ? ` · Lỗi: ${totalErr}` : ""}.`;
+      if (createTask && totalOk > 0) createDocSortOfficeTask(selected);
+      showToast(`☁️ Đã lưu & sắp xếp xong ${totalOk} mục thẳng lên Google Drive!`);
+    } catch (err) {
+      progText.textContent = `⚠️ Lỗi: ${(err && err.message) || "Kiểm tra lại Apps Script"}`;
+      showToast("Lỗi lưu lên Drive: " + ((err && err.message) || "").slice(0, 90));
+    } finally {
+      dsState.isRunning = false;
+      renderDocSortUI();
+    }
+  }
+
   async function runDocSort() {
     const selected = dsState.items.filter((i) => i.checked);
     const createTask = document.getElementById("ds-create-task").checked;
+
+    if (dsState.isGDrive) {
+      if (!selected.length) return;
+      await runGDriveCloudSort(selected, createTask);
+      return;
+    }
 
     const targetRoot = dsState.dstHandle || dsState.srcHandle;
     if (!targetRoot) {
