@@ -1662,3 +1662,13 @@ body.dark .ds-reason-tag.ai {
 body.dark .ds-dest-preview {
   color: #34d399;
 }
+#doc-sort-modal .modal-card.ds-expanded {
+  width: 96vw !important;
+  max-width: 96vw !important;
+  height: 94vh !important;
+  max-height: 94vh !important;
+}
+#doc-sort-modal .modal-card.ds-expanded .ds-table-wrap {
+  max-height: none !important;
+  min-height: 320px;
+}

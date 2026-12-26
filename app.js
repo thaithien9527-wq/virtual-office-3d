@@ -2567,6 +2567,16 @@
     }
     document.getElementById("btn-close-doc-sort").addEventListener("click", closeModal);
     document.getElementById("btn-ds-cancel").addEventListener("click", closeModal);
+    const expandBtn = document.getElementById("btn-ds-expand");
+    if (expandBtn) {
+      expandBtn.addEventListener("click", () => {
+        const card = modal.querySelector(".modal-card");
+        if (!card) return;
+        const isExp = card.classList.toggle("ds-expanded");
+        expandBtn.textContent = isExp ? "🗗" : "⛶";
+        expandBtn.title = isExp ? "Thu gọn khung nhìn" : "Mở rộng toàn màn hình";
+      });
+    }
     modal.addEventListener("click", (e) => {
       if (e.target === modal) closeModal();
     });
@@ -2695,6 +2705,7 @@
     if (scanModeSel) {
       scanModeSel.addEventListener("change", () => {
         if (dsState.srcHandle) loadFromDirectoryHandle(dsState.srcHandle);
+        else if (dsState.lastCollected && dsState.lastCollected.length) loadFromCollectedFiles(dsState.lastCollected, dsState.srcName);
       });
     }
 
@@ -2762,6 +2773,15 @@
     const dt = extractDateFromText(rootName) || extractDateFromText(combined);
     const batchDateEl = document.getElementById("ds-batch-date");
     if (dt && batchDateEl) batchDateEl.value = dt;
+  }
+
+  function isDrawingFolderName(name) {
+    const t = stripVN(name);
+    const padded = " " + t.replace(/[^a-z0-9]+/g, " ") + " ";
+    return (
+      ["ban ve", "banve", "drawing", "drawings", "ho so thiet ke", "hstk"].some((k) => t.includes(k)) ||
+      ["bv", "cad", "dwg", "pdf"].some((w) => padded.includes(" " + w + " "))
+    );
   }
 
   async function loadFromDirectoryHandle(dirHandle) {
@@ -2833,8 +2853,8 @@
         const subRelPath = relDir ? relDir + "/" + dirEntry.name : dirEntry.name;
         const cls = classifyCDEEntry(dirEntry.name, relDir, true);
 
-        // Nếu tên thư mục đã rõ bộ môn hoặc nhóm dự án (Pháp lý / Thẩm tra / Dự toán / Kiến trúc / Kết cấu / MEP / PCCC / Nội thất) -> DỪNG NGAY, giữ trọn gói!
-        if (cls.confident || depth >= 4) {
+        // Nếu tên thư mục đã rõ bộ môn, thư mục bản vẽ, hoặc nhóm dự án -> DỪNG NGAY, giữ trọn gói!
+        if (cls.confident || isDrawingFolderName(dirEntry.name) || depth >= 4) {
           dsState.items.push({
             id: "d_" + (++idx),
             kind: "directory",
@@ -2949,36 +2969,147 @@
     dsState.srcName = rootName;
     dsState.dstName = "";
     dsState.filterKey = "ALL";
+    dsState.lastCollected = collected;
     autoDetectBatchMeta(rootName, collected.map((c) => c.relPath));
 
-    dsState.items = collected
-      .filter((c) => DOC_TEXT_EXTS.has(getFileExt(c.file.name)))
-      .map((c, idx) => {
-        const parts = c.relPath.split("/");
-        const relWithoutRoot = parts.length > 1 ? parts.slice(1).join("/") : c.relPath;
-        const relDir = relWithoutRoot.includes("/") ? relWithoutRoot.slice(0, relWithoutRoot.lastIndexOf("/")) : "";
-        const cls = classifyCDEEntry(c.file.name, relDir, false);
-        return {
-          id: "f_" + (idx + 1),
+    const scanMode = (document.getElementById("ds-scan-mode") && document.getElementById("ds-scan-mode").value) || "smart";
+
+    if (scanMode === "deep") {
+      dsState.items = collected
+        .filter((c) => DOC_TEXT_EXTS.has(getFileExt(c.file.name)))
+        .map((c, idx) => {
+          const parts = c.relPath.split("/");
+          const relWithoutRoot = parts.length > 1 ? parts.slice(1).join("/") : c.relPath;
+          const relDir = relWithoutRoot.includes("/") ? relWithoutRoot.slice(0, relWithoutRoot.lastIndexOf("/")) : "";
+          const cls = classifyCDEEntry(c.file.name, relDir, false);
+          return {
+            id: "f_" + (idx + 1),
+            kind: "file",
+            name: c.file.name,
+            relPath: relWithoutRoot,
+            size: c.file.size || 0,
+            fileCount: 0,
+            fileHandle: null,
+            dirHandle: null,
+            parentHandle: null,
+            fileObj: c.file,
+            targetPath: cls.targetPath,
+            itemDate: extractDateFromText(c.file.name) || extractDateFromText(relDir),
+            stageLocked: cls.stageLocked,
+            reason: cls.reason,
+            isAI: false,
+            checked: true,
+            alreadySorted: false
+          };
+        });
+      renderDocSortUI();
+      showToast(`Đã quét sâu ${dsState.items.length} file (chế độ xem trước & xuất script .ps1)!`);
+      return;
+    }
+
+    // Dựng cây thư mục ảo từ danh sách đường dẫn để gom ĐÚNG THEO GÓI THƯ MỤC (không bung hàng trăm file bản vẽ!)
+    const treeRoot = { name: rootName, dirs: new Map(), files: [] };
+    collected.forEach((c) => {
+      const parts = c.relPath.split("/").filter(Boolean);
+      const relParts = parts.length > 1 && parts[0] === rootName ? parts.slice(1) : parts;
+      if (!relParts.length) return;
+      let cur = treeRoot;
+      for (let i = 0; i < relParts.length - 1; i++) {
+        const seg = relParts[i];
+        if (!cur.dirs.has(seg)) cur.dirs.set(seg, { name: seg, dirs: new Map(), files: [] });
+        cur = cur.dirs.get(seg);
+      }
+      cur.files.push({ file: c.file, name: relParts[relParts.length - 1], relPath: relParts.join("/") });
+    });
+
+    function countNodeFiles(node) {
+      let total = node.files.length;
+      node.dirs.forEach((sub) => {
+        total += countNodeFiles(sub);
+      });
+      return total;
+    }
+
+    function nodeHasDirectDrawings(node) {
+      return node.files.some((f) => DOC_DRAWING_EXTS.has(getFileExt(f.name)));
+    }
+
+    dsState.items = [];
+    let idx = 0;
+
+    function walkVirtualSmart(node, relDir, depth) {
+      node.dirs.forEach((subNode, dirName) => {
+        if (relDir === "" && DOC_ROOT_MASTER_NAMES.has(dirName)) return;
+        if (dirName === "99_BanCu") return;
+
+        const subRelPath = relDir ? relDir + "/" + dirName : dirName;
+        const cls = classifyCDEEntry(dirName, relDir, true);
+        const totalInside = countNodeFiles(subNode);
+        if (totalInside === 0) return;
+
+        // DỪNG NGAY nếu tên thư mục đã rõ bộ môn, thư mục bản vẽ, thư mục lá hoặc chứa file bản vẽ!
+        if (
+          cls.confident ||
+          isDrawingFolderName(dirName) ||
+          depth >= 4 ||
+          nodeHasDirectDrawings(subNode) ||
+          (subNode.dirs.size === 0 && subNode.files.length > 0)
+        ) {
+          dsState.items.push({
+            id: "d_" + (++idx),
+            kind: "directory",
+            name: dirName,
+            relPath: subRelPath,
+            size: 0,
+            fileCount: totalInside,
+            fileHandle: null,
+            dirHandle: null,
+            parentHandle: null,
+            fileObj: null,
+            targetPath: cls.targetPath,
+            itemDate: extractDateFromText(dirName) || extractDateFromText(relDir),
+            stageLocked: cls.stageLocked,
+            reason: cls.confident ? cls.reason : (isDrawingFolderName(dirName) || nodeHasDirectDrawings(subNode) ? "Gói bản vẽ" : cls.reason),
+            isAI: false,
+            checked: true,
+            alreadySorted: false
+          });
+        } else {
+          walkVirtualSmart(subNode, subRelPath, depth + 1);
+        }
+      });
+
+      // Văn bản lẻ nằm ngoài thư mục bộ môn
+      node.files.forEach((fObj) => {
+        if (!DOC_TEXT_EXTS.has(getFileExt(fObj.name))) return;
+        const cls = classifyCDEEntry(fObj.name, relDir, false);
+        dsState.items.push({
+          id: "f_" + (++idx),
           kind: "file",
-          name: c.file.name,
-          relPath: relWithoutRoot,
-          size: c.file.size || 0,
+          name: fObj.name,
+          relPath: fObj.relPath,
+          size: fObj.file.size || 0,
+          fileCount: 0,
           fileHandle: null,
           dirHandle: null,
           parentHandle: null,
-          fileObj: c.file,
+          fileObj: fObj.file,
           targetPath: cls.targetPath,
-          itemDate: extractDateFromText(c.file.name) || extractDateFromText(relDir),
+          itemDate: extractDateFromText(fObj.name) || extractDateFromText(relDir),
           stageLocked: cls.stageLocked,
           reason: cls.reason,
           isAI: false,
           checked: true,
           alreadySorted: false
-        };
+        });
       });
+    }
+
+    walkVirtualSmart(treeRoot, "", 0);
     renderDocSortUI();
-    showToast(`Đã quét ${dsState.items.length} văn bản (chế độ xem trước & xuất script .ps1)!`);
+    const dirCnt = dsState.items.filter((i) => i.kind === "directory").length;
+    const fileCnt = dsState.items.length - dirCnt;
+    showToast(`Đã gom gọn: ${dirCnt} gói thư mục & ${fileCnt} văn bản lẻ!`);
   }
 
   function getFilteredDocItems() {
@@ -3094,7 +3225,7 @@
           <div class="ds-file-path">Gốc: ${escapeHTML(it.relPath)}</div>
           <div class="ds-dest-preview">→ ${escapeHTML(destPreview)}</div>
         </td>
-        <td style="white-space:nowrap">${it.kind === "directory" ? '<span style="color:var(--accent);font-weight:600">Gói thư mục</span>' : (it.size ? formatBytes(it.size) : "Văn bản")}</td>
+        <td style="white-space:nowrap">${it.kind === "directory" ? `<span style="color:var(--accent);font-weight:600">Gói thư mục${it.fileCount ? ` (${it.fileCount})` : ""}</span>` : (it.size ? formatBytes(it.size) : "Văn bản")}</td>
         <td>
           <select class="field-input ds-row-sel" data-id="${it.id}" style="padding:4px 6px;font-size:11px">
             ${buildSelectOptions(it.targetPath)}

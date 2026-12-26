@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261226_04" />
+  <link rel="stylesheet" href="styles.css?v=20261226_05" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -577,7 +577,10 @@
     <div class="modal-card wide" style="width:940px;max-height:90vh;display:flex;flex-direction:column">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px">
         <h3 style="margin:0">📁 Nhận &amp; Tự động Sắp xếp Thư mục Hồ sơ</h3>
-        <button id="btn-close-doc-sort" class="close-btn">&times;</button>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button id="btn-ds-expand" class="icon-btn sq" style="width:28px;height:28px;font-size:13px" title="Mở rộng toàn màn hình / Thu gọn">⛶</button>
+          <button id="btn-close-doc-sort" class="close-btn">&times;</button>
+        </div>
       </div>
       <p style="margin-bottom:10px">
         Chuẩn QLTK 3 cấp (<b>Giai đoạn → Bộ môn → Đợt <code>YYYY-MM-DD</code></b>): giữ nguyên trọn gói thư mục thiết kế (bản vẽ + thuyết minh + email đi kèm), chỉ tách riêng văn bản lẻ (Pháp lý / Thẩm tra / Dự toán / RFI) và tự đẩy đợt cũ vào <code>99_BanCu</code>.
@@ -785,9 +788,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261226_04"></script>
-  <script src="office3d.js?v=20261226_04"></script>
-  <script src="supabase_sync.js?v=20261226_04"></script>
-  <script src="app.js?v=20261226_04"></script>
+  <script src="data.js?v=20261226_05"></script>
+  <script src="office3d.js?v=20261226_05"></script>
+  <script src="supabase_sync.js?v=20261226_05"></script>
+  <script src="app.js?v=20261226_05"></script>
 </body>
 </html>
