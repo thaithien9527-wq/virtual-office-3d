@@ -2602,22 +2602,36 @@
     });
 
     document.getElementById("btn-ds-pick-dst").addEventListener("click", async () => {
-      if (!window.showDirectoryPicker) {
-        showToast("Trình duyệt chưa hỗ trợ chọn thư mục đích trực tiếp. Hãy dùng Chrome/Edge hoặc tải script .ps1!");
-        return;
+      if (window.showDirectoryPicker) {
+        try {
+          const dstHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+          dsState.dstHandle = dstHandle;
+          dsState.dstName = dstHandle.name;
+          dsState.dstPathText = "";
+          dsState.items.forEach((it) => {
+            it.alreadySorted = false;
+            it.checked = true;
+          });
+          renderDocSortUI();
+          showToast(`✅ Đã chọn Thư mục Master đích: ${dstHandle.name}`);
+          return;
+        } catch (err) {
+          if (err && err.name === "AbortError") return;
+          // Nếu trình duyệt chặn thư mục hệ thống (Desktop/Downloads/ổ gốc) -> báo rõ và cho nhập đường dẫn cho script .ps1
+          showToast("⚠️ Trình duyệt chặn ghi trực tiếp thư mục này (VD: Desktop/ổ gốc). Hãy chọn thư mục con khác hoặc dán đường dẫn!");
+        }
       }
-      try {
-        const dstHandle = await window.showDirectoryPicker({ mode: "readwrite" });
-        dsState.dstHandle = dstHandle;
-        dsState.dstName = dstHandle.name;
-        dsState.items.forEach((it) => {
-          it.alreadySorted = false;
-          it.checked = true;
-        });
+      // Fallback cho trình duyệt không hỗ trợ showDirectoryPicker (Firefox/Brave/Webview...)
+      const manual = prompt(
+        "Trình duyệt này chưa hỗ trợ mở cửa sổ chọn thư mục ghi trực tiếp.\nHãy dán đường dẫn Thư mục Master đích trên máy bạn (VD: D:\\HoSo_70TS_Master) để gắn sẵn vào script tự động (.ps1):",
+        dsState.dstPathText || ""
+      );
+      if (manual !== null) {
+        dsState.dstPathText = manual.trim();
+        dsState.dstHandle = null;
+        dsState.dstName = dsState.dstPathText;
         renderDocSortUI();
-        showToast(`Đã chọn Thư mục Master đích: ${dstHandle.name}`);
-      } catch (err) {
-        if (err && err.name !== "AbortError") showToast("Không mở được thư mục đích: " + err.message);
+        if (dsState.dstPathText) showToast(`Đã gán Thư mục Master đích cho script: ${dsState.dstPathText}`);
       }
     });
 
@@ -3064,6 +3078,7 @@
             fileCount: totalInside,
             fileHandle: null,
             dirHandle: null,
+            virtualNode: subNode,
             parentHandle: null,
             fileObj: null,
             targetPath: cls.targetPath,
@@ -3147,18 +3162,23 @@
     const fileCount = total - dirCount;
     srcLabel.innerHTML = `📂 Nguồn: <b>${escapeHTML(dsState.srcName)}</b> · <b>${dirCount}</b> gói thư mục · <b>${fileCount}</b> văn bản · Chọn: <b>${selectedCount}</b>`;
     dstLabel.textContent = dsState.dstHandle
-      ? `→ Master đích: ${dsState.dstName}`
-      : dsState.srcHandle
-        ? `→ Tạo cây 3 cấp trong "${dsState.srcName}"`
-        : "→ Chế độ xem trước (tải script .ps1)";
+      ? `→ Master đích (ghi trực tiếp): ${dsState.dstName}`
+      : dsState.dstPathText
+        ? `→ Master đích (.ps1): ${dsState.dstPathText}`
+        : dsState.srcHandle
+          ? `→ Tạo cây 3 cấp trong "${dsState.srcName}"`
+          : "→ Chế độ xem trước (tải script .ps1)";
 
     btnAI.disabled = false;
     btnExp.disabled = false;
     btnScript.style.display = "inline-flex";
-    if (dsState.srcHandle) {
+    const canWriteDirect = !!(dsState.dstHandle || dsState.srcHandle);
+    if (canWriteDirect) {
       btnRun.disabled = selectedCount === 0 || dsState.isRunning;
       btnRun.textContent = `🚀 Bắt đầu sắp xếp (${selectedCount} mục)`;
-      hintEl.textContent = "Chuẩn 3 cấp Giai đoạn → Bộ môn → YYYY-MM-DD · Giữ trọn gói bản vẽ · Tự đẩy đợt cũ vào 99_BanCu";
+      hintEl.textContent = dsState.dstHandle && !dsState.srcHandle
+        ? `Sao chép trực tiếp vào Thư mục Master "${dsState.dstName}" · Chuẩn CDE 3 cấp`
+        : "Chuẩn 3 cấp Giai đoạn → Bộ môn → YYYY-MM-DD · Giữ trọn gói bản vẽ · Tự đẩy đợt cũ vào 99_BanCu";
     } else {
       btnRun.disabled = !document.getElementById("ds-create-task").checked || dsState.isRunning;
       btnRun.textContent = "📋 Ghi nhận vào Office 3D";
@@ -3421,6 +3441,20 @@
     }
   }
 
+  async function copyVirtualNodeRecursive(vNode, dstParent, targetName) {
+    const targetDir = await dstParent.getDirectoryHandle(targetName, { create: true });
+    for (const fObj of vNode.files) {
+      const finalName = await getUniqueFileName(targetDir, fObj.name);
+      const destFileHandle = await targetDir.getFileHandle(finalName, { create: true });
+      const writable = await destFileHandle.createWritable();
+      await writable.write(fObj.file);
+      await writable.close();
+    }
+    for (const [subName, subNode] of vNode.dirs.entries()) {
+      await copyVirtualNodeRecursive(subNode, targetDir, subName);
+    }
+  }
+
   async function archiveOldSubdirsToBanCu(destDirHandle, incomingNamesSet) {
     const oldDirs = [];
     for await (const entry of destDirHandle.values()) {
@@ -3447,7 +3481,8 @@
     const selected = dsState.items.filter((i) => i.checked);
     const createTask = document.getElementById("ds-create-task").checked;
 
-    if (!dsState.srcHandle) {
+    const targetRoot = dsState.dstHandle || dsState.srcHandle;
+    if (!targetRoot) {
       if (createTask) {
         createDocSortOfficeTask(dsState.items);
         document.getElementById("doc-sort-modal").classList.remove("open");
@@ -3456,9 +3491,8 @@
     }
 
     if (!selected.length) return;
-    const mode = document.getElementById("ds-mode").value;
+    const mode = dsState.srcHandle ? document.getElementById("ds-mode").value : "copy";
     const archiveOld = !!(document.getElementById("ds-archive-old") && document.getElementById("ds-archive-old").checked);
-    const targetRoot = dsState.dstHandle || dsState.srcHandle;
 
     if (mode === "move") {
       if (!confirm(`Bạn chọn DI CHUYỂN ${selected.length} mục vào cây chuẩn 3 cấp và xóa ở vị trí cũ. Tiếp tục?`)) {
@@ -3535,10 +3569,12 @@
               await it.parentHandle.removeEntry(it.name, { recursive: true });
             } catch (_) {}
           }
+        } else if (it.kind === "directory" && it.virtualNode) {
+          await copyVirtualNodeRecursive(it.virtualNode, destDir, datedName);
         } else {
           const finalName = await getUniqueFileName(destDir, datedName);
           const destFileHandle = await destDir.getFileHandle(finalName, { create: true });
-          const srcFile = await it.fileHandle.getFile();
+          const srcFile = it.fileHandle ? await it.fileHandle.getFile() : it.fileObj;
           const writable = await destFileHandle.createWritable();
           await writable.write(srcFile);
           await writable.close();
@@ -3659,11 +3695,13 @@
     if (!selected.length) return;
     const mode = document.getElementById("ds-mode").value;
     const cmd = mode === "move" ? "Move-Item" : "Copy-Item";
+    const dstRootPs = dsState.dstPathText ? `'${dsState.dstPathText.replace(/'/g, "''")}'` : "$PSScriptRoot";
     const lines = [
       "# Script tu dong sap xep ho so chuan CDE 3 cap - Tao boi Virtual Office 3D",
       "# Cach dung: Dat file .ps1 nay ben trong thu muc ho so nguon, chuot phai -> Run with PowerShell",
       '$ErrorActionPreference = "Continue"',
       "$root = $PSScriptRoot",
+      `$dstRoot = ${dstRootPs}`,
       ""
     ];
     selected.forEach((it) => {
@@ -3672,7 +3710,7 @@
       const datedName = buildDatedDestName(it.name, it.itemDate).replace(/'/g, "''");
       const recFlag = (mode === "copy" && it.kind === "directory") ? " -Recurse" : "";
       lines.push(`$src = Join-Path $root '${safeRel}'`);
-      lines.push(`$dstDir = Join-Path $root '${safeDstDir}'`);
+      lines.push(`$dstDir = Join-Path $dstRoot '${safeDstDir}'`);
       lines.push(`$dstFull = Join-Path $dstDir '${datedName}'`);
       lines.push(`if (Test-Path -LiteralPath $src) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null; ${cmd} -LiteralPath $src -Destination $dstFull${recFlag} -Force }`);
     });
