@@ -2346,127 +2346,144 @@
     return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
   }
 
-  function classifyDocFile(name, relPath) {
-    const full = stripVN((relPath ? relPath + " / " : "") + name);
-    const fname = stripVN(name);
-    const ext = (fname.includes(".") ? "." + fname.split(".").pop() : "").toLowerCase();
-    const padded = " " + full.replace(/[^a-z0-9]+/g, " ") + " ";
-
-    const hasAny = (arr) => arr.some((k) => full.includes(k));
+  function detectDisciplineSignal(text) {
+    const t = stripVN(text);
+    const padded = " " + t.replace(/[^a-z0-9]+/g, " ") + " ";
+    const hasAny = (arr) => arr.some((k) => t.includes(k));
     const hasWord = (arr) => arr.some((w) => padded.includes(" " + w + " "));
+    // Mã bộ môn theo chuẩn ISO 19650 / HUNI / TVTK: VD "-S-", "-DD-S", "-S_", "-A-", "-M-", "-E-", "-P-", "-FP-"
+    const hasCode = (re) => re.test(t);
 
-    // 1. Bản cũ / Backup / File tạm
-    if (
-      [".bak", ".sv$", ".tmp", ".log"].includes(ext) ||
-      fname.startsWith("~$") ||
-      hasAny(["ban cu", "bancu", "supersede", "backup", "archive", "99_"]) ||
-      hasWord(["old", "cu", "nhap", "draft", "bak"])
-    ) {
-      return { folder: "99_BanCu_Tam", reason: "Bản cũ / Backup" };
-    }
-
-    // 2. PCCC (ưu tiên trước MEP và Pháp lý vì hồ sơ PCCC hay có chữ "thẩm duyệt" hoặc "bản vẽ")
     if (
       hasAny(["pccc", "phong chay", "chua chay", "bao chay", "sprinkler", "tang ap", "hut khoi", "fire fighting", "fire protection", "04_pccc"]) ||
-      hasWord(["fp", "ff", "fa"])
+      hasWord(["fp", "ff", "fa"]) ||
+      hasCode(/(^|[\-_\/\s])(fp|ff|fa)([\-_\/\s.]|$)/)
     ) {
-      return { folder: "04_PCCC", reason: "Từ khóa PCCC" };
+      return { folder: "04_PCCC", reason: "Bộ môn PCCC" };
     }
-
-    // 3. Mô hình BIM / Revit / Navisworks / IFC
-    if ([".rvt", ".rfa", ".rte", ".nwd", ".nwc", ".nwf", ".ifc"].includes(ext)) {
-      return { folder: "08_BIM_Revit_MoHinh", reason: `Đuôi file ${ext}` };
-    }
-
-    // 4. Pháp lý / Hợp đồng / Công văn / Biên bản
     if (
       hasAny([
-        "phap ly", "phaply", "gpxd", "giay phep", "hop dong", "phu luc", "quyet dinh",
-        "cong van", "bien ban", "van ban", "to trinh", "phe duyet", "tham dinh",
-        "tham tra", "chung chi", "quy hoach", "1/500", "1_500", "chinh quyen", "so xd", "sxd", "00_phaply"
+        "ket cau", "ketcau", "etabs", "safe", "sap2000", "plaxis", "geo5",
+        "tuong vay", "coc khoan", "ep coc", "struct", "thep san", "dam san", "tang chuyen", "02_ketcau"
       ]) ||
-      hasWord(["hd", "qd", "cv", "bb", "vb", "pl"])
+      hasWord(["kc", "st", "str", "tktc", "mong", "coc", "dam", "cot", "vach"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_]s|sd[\-_]s|cd[\-_]s|s)([\-_\/\s.]|$)/)
     ) {
-      return { folder: "00_PhapLy", reason: "Từ khóa Pháp lý" };
+      return { folder: "02_KetCau", reason: "Bộ môn Kết cấu" };
     }
-
-    // 5. Dự toán / QS / BOQ / Đấu thầu
-    if (
-      [".g8", ".eta", ".f1"].includes(ext) ||
-      hasAny([
-        "du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau",
-        "moi thau", "don gia", "chao gia", "thanh toan", "quyet toan", "gia goi thau", "06_dutoan"
-      ]) ||
-      hasWord(["qs", "dt"])
-    ) {
-      return { folder: "06_DuToan_QS_DauThau", reason: "Dự toán / QS" };
-    }
-
-    // 6. Nội thất & Cảnh quan
-    if (
-      hasAny([
-        "noi that", "noithat", "canh quan", "canhquan", "san vuon", "interior",
-        "landscape", "ha tang", "cay xanh", "ngoai that", "05_noithat"
-      ]) ||
-      hasWord(["nt", "id", "cq", "la"])
-    ) {
-      return { folder: "05_NoiThat_CanhQuan", reason: "Nội thất / CQ" };
-    }
-
-    // 7. Cơ điện MEP
     if (
       hasAny([
         "mep", "co dien", "codien", "cap thoat nuoc", "cap nuoc", "thoat nuoc",
         "dhkk", "dieu hoa", "thong gio", "hvac", "dien nhe", "chong set",
         "chieu sang", "plumbing", "electrical", "mechanical", "tram bien ap", "may phat", "03_mep"
       ]) ||
-      hasWord(["me", "el", "ee", "ws", "pl", "ac", "hv", "elv", "bms", "mv", "lv"])
+      hasWord(["me", "el", "ee", "ws", "pl", "ac", "hv", "elv", "bms", "mv", "lv"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_](m|e|p|mep)|mep)([\-_\/\s.]|$)/)
     ) {
-      return { folder: "03_MEP", reason: "Từ khóa MEP" };
+      return { folder: "03_MEP", reason: "Bộ môn MEP" };
     }
-
-    // 8. Kết cấu
     if (
-      [".edb", ".f2k", ".$et", ".sdb"].includes(ext) ||
       hasAny([
-        "ket cau", "ketcau", "etabs", "safe", "sap2000", "plaxis", "geo5",
-        "tuong vay", "coc khoan", "ep coc", "struct", "thep san", "dam san", "02_ketcau"
+        "noi that", "noithat", "canh quan", "canhquan", "san vuon", "interior",
+        "landscape", "ha tang", "cay xanh", "ngoai that", "05_noithat"
       ]) ||
-      hasWord(["kc", "st", "str", "mong", "coc", "dam", "cot", "vach"])
+      hasWord(["nt", "id", "cq", "la"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_](id|la)|id|la)([\-_\/\s.]|$)/)
     ) {
-      return { folder: "02_KetCau", reason: "Từ khóa Kết cấu" };
+      return { folder: "05_NoiThat_CanhQuan", reason: "Nội thất / CQ" };
     }
-
-    // 9. Kiến trúc
     if (
-      [".skp", ".3dm", ".max", ".fbx", ".ls10", ".ls11", ".ls12"].includes(ext) ||
       hasAny([
         "kien truc", "kientruc", "mat bang", "mat dung", "mat cat", "phoi canh",
         "arch", "floor plan", "elevation", "section", "thang bo", "ve sinh", "01_kientruc"
       ]) ||
-      hasWord(["kt", "ar", "arc", "mb", "md", "mc"])
+      hasWord(["kt", "ar", "arc", "mb", "md", "mc"]) ||
+      hasCode(/(^|[\-_\/\s])(dd[\-_]a|sd[\-_]a|cd[\-_]a|arc)([\-_\/\s.]|$)/)
     ) {
-      return { folder: "01_KienTruc", reason: "Từ khóa Kiến trúc" };
+      return { folder: "01_KienTruc", reason: "Bộ môn Kiến trúc" };
+    }
+    return null;
+  }
+
+  function classifyDocFile(name, relPath) {
+    const fname = stripVN(name);
+    const ext = (fname.includes(".") ? "." + fname.split(".").pop() : "").toLowerCase();
+    const segments = String(relPath || "").split("/").filter(Boolean);
+    const full = stripVN((relPath ? relPath + " / " : "") + name);
+    const padded = " " + full.replace(/[^a-z0-9]+/g, " ") + " ";
+
+    const hasAny = (arr) => arr.some((k) => full.includes(k));
+    const hasWord = (arr) => arr.some((w) => padded.includes(" " + w + " "));
+
+    // 1. Bản cũ / Backup / File tạm (ưu tiên tách riêng khỏi bản mới)
+    if (
+      [".bak", ".sv$", ".tmp", ".log"].includes(ext) ||
+      fname.startsWith("~$") ||
+      hasAny(["ban cu", "bancu", "supersede", "backup", "archive", "99_"]) ||
+      hasWord(["old", "nhap", "draft", "bak"])
+    ) {
+      return { folder: "99_BanCu_Tam", reason: "Bản cũ / Backup" };
     }
 
-    // 10. Thuyết minh / Báo cáo / RFI / Danh mục
+    // 2. Mô hình BIM / Revit / Navisworks / IFC
+    if ([".rvt", ".rfa", ".rte", ".nwd", ".nwc", ".nwf", ".ifc"].includes(ext)) {
+      return { folder: "08_BIM_Revit_MoHinh", reason: `Mô hình ${ext}` };
+    }
+    if ([".edb", ".f2k", ".$et", ".sdb"].includes(ext)) {
+      return { folder: "02_KetCau", reason: `Mô hình KC ${ext}` };
+    }
+    if ([".g8", ".eta", ".f1"].includes(ext)) {
+      return { folder: "06_DuToan_QS_DauThau", reason: `File Dự toán ${ext}` };
+    }
+
+    // 3. NGUYÊN TẮC CỐT LÕI: Ưu tiên nhận diện BỘ MÔN từ trong ra ngoài (Tên file -> Thư mục gần nhất -> Thư mục cha)
+    // Đảm bảo file .msg, .docx, .pdf, .rar trong thư mục "2. KẾT CẤU" hay có chữ "KẾT CẤU" KHÔNG BAO GIỜ bị đẩy nhầm sang Thuyết minh hay Pháp lý!
+    const fromName = detectDisciplineSignal(name);
+    if (fromName) return fromName;
+
+    for (let i = segments.length - 1; i >= 0; i--) {
+      const fromSeg = detectDisciplineSignal(segments[i]);
+      if (fromSeg) return { folder: fromSeg.folder, reason: `${fromSeg.reason} (thư mục)` };
+    }
+
+    // 4. Dự toán / QS / BOQ / Đấu thầu (kiểm tra tên file + 2 thư mục gần nhất)
+    const nearText = stripVN(segments.slice(-2).join(" / ") + " / " + name);
+    const nearPadded = " " + nearText.replace(/[^a-z0-9]+/g, " ") + " ";
+    if (
+      ["du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau", "moi thau", "don gia", "chao gia", "thanh toan", "quyet toan", "gia goi thau", "06_dutoan"].some((k) => nearText.includes(k)) ||
+      ["qs", "dt"].some((w) => nearPadded.includes(" " + w + " "))
+    ) {
+      return { folder: "06_DuToan_QS_DauThau", reason: "Dự toán / QS" };
+    }
+
+    // 5. Pháp lý / Hợp đồng / Công văn / Biên bản (không để từ khóa chung như "phe duyet" ở thư mục gốc làm nhiễu)
+    if (
+      ["phap ly", "phaply", "gpxd", "giay phep", "hop dong", "phu luc", "quyet dinh", "cong van", "bien ban", "van ban", "to trinh", "tham dinh", "tham tra", "chung chi", "quy hoach", "1/500", "1_500", "so xd", "sxd", "00_phaply"].some((k) => nearText.includes(k)) ||
+      ["hd", "qd", "cv", "bb", "vb", "pl"].some((w) => nearPadded.includes(" " + w + " "))
+    ) {
+      return { folder: "00_PhapLy", reason: "Từ khóa Pháp lý" };
+    }
+
+    // 6. File 3D kiến trúc nếu chưa khớp bộ môn khác
+    if ([".skp", ".3dm", ".max", ".fbx", ".ls10", ".ls11", ".ls12"].includes(ext)) {
+      return { folder: "01_KienTruc", reason: `Mô hình 3D ${ext}` };
+    }
+
+    // 7. Thuyết minh / Báo cáo / RFI / Danh mục tổng hợp
     if (
       [".pptx", ".ppt", ".mpp"].includes(ext) ||
-      hasAny([
-        "thuyet minh", "bao cao", "rfi", "danh muc", "kiem ke", "tien do",
-        "schedule", "submittal", "transmittal", "trinh duyet", "minutes", "mom", "07_thuyetminh"
-      ]) ||
-      hasWord(["tm", "bc", "dm"])
+      ["thuyet minh", "bao cao", "rfi", "danh muc", "kiem ke", "tien do", "schedule", "submittal", "transmittal", "minutes", "mom", "07_thuyetminh"].some((k) => nearText.includes(k)) ||
+      ["tm", "bc", "dm"].some((w) => nearPadded.includes(" " + w + " "))
     ) {
       return { folder: "07_ThuyetMinh_BaoCao", reason: "Thuyết minh / BC" };
     }
 
-    // 11. Fallback theo đuôi file phổ biến
+    // 8. Fallback theo đuôi file phổ biến (khi hoàn toàn không có dấu hiệu bộ môn)
     if ([".xlsx", ".xls", ".csv"].includes(ext)) {
       return { folder: "06_DuToan_QS_DauThau", reason: `Bảng tính ${ext}` };
     }
-    if ([".docx", ".doc"].includes(ext)) {
-      return { folder: "07_ThuyetMinh_BaoCao", reason: `Văn bản ${ext}` };
+    if ([".docx", ".doc", ".msg", ".eml"].includes(ext)) {
+      return { folder: "07_ThuyetMinh_BaoCao", reason: `Văn bản / Email ${ext}` };
     }
 
     return { folder: "98_Khac_ChuaPhanLoai", reason: "Chưa rõ bộ môn" };
@@ -2896,19 +2913,6 @@
     btnAI.disabled = true;
     btnAI.textContent = "🤖 Đang phân loại...";
     try {
-      // Ưu tiên gửi tối đa 150 file (ưu tiên file chưa phân loại trước)
-      const sortedForAI = [
-        ...dsState.items.filter((i) => i.targetFolder === "98_Khac_ChuaPhanLoai"),
-        ...dsState.items.filter((i) => i.targetFolder !== "98_Khac_ChuaPhanLoai")
-      ].slice(0, 150);
-
-      const listPayload = sortedForAI.map((i) => ({ id: i.id, path: i.relPath }));
-      const folderDesc = DOC_MASTER_FOLDERS.map((f) => `- ${f.id}: ${f.label}`).join("\n");
-      const promptText =
-        `Bạn là trợ lý Quản lý Thiết kế xây dựng (QLTK). Hãy phân loại danh sách file hồ sơ dưới đây vào ĐÚNG 1 trong các thư mục chuẩn sau:\n${folderDesc}\n\n` +
-        `Danh sách file (JSON):\n${JSON.stringify(listPayload)}\n\n` +
-        `Trả về duy nhất 1 JSON object không markdown dạng {"f_1":"01_KienTruc","f_2":"03_MEP",...} ánh xạ mỗi id sang đúng mã thư mục ở trên.`;
-
       let modelNames = ["gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
       try {
         const listResp = await fetch(
@@ -2927,51 +2931,88 @@
         }
       } catch (_) {}
 
-      let outText = "";
-      let lastErr = "";
-      for (const m of modelNames) {
-        try {
-          const resp = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: promptText }] }] })
+      const folderDesc = DOC_MASTER_FOLDERS.map((f) => `- ${f.id}: ${f.label}`).join("\n");
+      const BATCH_SIZE = 100;
+      let updated = 0;
+      let activeModel = null;
+
+      for (let start = 0; start < dsState.items.length; start += BATCH_SIZE) {
+        const batch = dsState.items.slice(start, start + BATCH_SIZE);
+        btnAI.textContent = `🤖 AI (${Math.min(start + BATCH_SIZE, dsState.items.length)}/${dsState.items.length})...`;
+
+        const listPayload = batch.map((i) => ({ id: i.id, name: i.name, path: i.relPath }));
+        const promptText =
+          `Bạn là Trưởng phòng Quản lý Thiết kế xây dựng (QLTK) nhiều kinh nghiệm.\n` +
+          `Hãy phân loại từng file hồ sơ sau vào ĐÚNG 1 trong các thư mục chuẩn:\n${folderDesc}\n\n` +
+          `NGUYÊN TẮC BẮT BUỘC (TUÂN THỦ TUYỆT ĐỐI):\n` +
+          `1. BỘ MÔN LUÔN THẮNG ĐỊNH DẠNG FILE: Nếu tên file HOẶC thư mục cha chứa nó có tên/mã bộ môn (VD: "KẾT CẤU", "2. KẾT CẤU", "-DD-S", "-S-", "TKTC", "KIẾN TRÚC", "-DD-A", "-A-", "MEP", "-M-", "-E-", "-P-", "PCCC", "-FP-", "NỘI THẤT", "CẢNH QUAN"), thì TẤT CẢ các file thuộc bộ môn đó (kể cả email .msg/.eml, file nén .rar/.zip, thuyết minh .docx, bảng tính .xlsx, bản vẽ .pdf/.dwg) PHẢI đưa vào ĐÚNG thư mục bộ môn đó!\n` +
+          `   - Ví dụ: "2. KẾT CẤU/.../RE_ 70 TSON- HỒ SƠ KẾT CẤU - TKTC TẦNG 3.msg" -> BẮT BUỘC là "02_KetCau" (TUYỆT ĐỐI KHÔNG đưa vào "07_ThuyetMinh_BaoCao" chỉ vì là đuôi .msg!).\n` +
+          `2. THƯ MỤC CON GẦN FILE THẮNG THƯ MỤC GỐC BÊN NGOÀI: Bỏ qua các từ khóa chung ở thư mục cấp ngoài như "03_THIET KE & PHE DUYET", "TKKT", "BVTC", "TRINH DUYET" nếu bên trong đã có thư mục bộ môn cụ thể.\n` +
+          `3. Chỉ đưa vào "07_ThuyetMinh_BaoCao" khi đó là báo cáo/thuyết minh/RFI/email TỔNG HỢP CHUNG cả dự án và KHÔNG ghi rõ thuộc riêng bộ môn kỹ thuật nào.\n` +
+          `4. Chỉ đưa vào "00_PhapLy" khi là GPXD, Hợp đồng, Quyết định phê duyệt, Công văn cơ quan nhà nước, Thẩm định/Thẩm tra pháp lý.\n` +
+          `5. File mô hình BIM (.rvt, .rfa, .ifc, .nwd, .nwc) -> "08_BIM_Revit_MoHinh". File bản cũ/backup (.bak, old, supersede) -> "99_BanCu_Tam".\n\n` +
+          `Danh sách file (JSON):\n${JSON.stringify(listPayload)}\n\n` +
+          `Trả về duy nhất 1 JSON object hợp lệ không markdown dạng {"f_1":"02_KetCau","f_2":"01_KienTruc",...}.`;
+
+        const tryModels = activeModel ? [activeModel, ...modelNames.filter((m) => m !== activeModel)] : modelNames;
+        let outText = "";
+        let lastErr = "";
+        for (const m of tryModels) {
+          try {
+            const resp = await fetch(
+              `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [{ role: "user", parts: [{ text: promptText }] }],
+                  generationConfig: { temperature: 0.1 }
+                })
+              }
+            );
+            const json = await resp.json();
+            if (resp.ok && json && json.candidates && json.candidates[0]) {
+              outText =
+                (json.candidates[0].content &&
+                  json.candidates[0].content.parts &&
+                  json.candidates[0].content.parts[0] &&
+                  json.candidates[0].content.parts[0].text) ||
+                "";
+              activeModel = m;
+              break;
             }
-          );
-          const json = await resp.json();
-          if (resp.ok && json && json.candidates && json.candidates[0]) {
-            outText =
-              (json.candidates[0].content &&
-                json.candidates[0].content.parts &&
-                json.candidates[0].content.parts[0] &&
-                json.candidates[0].content.parts[0].text) ||
-              "";
-            break;
+            lastErr = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
+          } catch (e) {
+            lastErr = e.message || "Network error";
           }
-          lastErr = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
-        } catch (e) {
-          lastErr = e.message || "Network error";
         }
+
+        if (!outText) throw new Error(lastErr || "AI không phản hồi");
+        const match = outText.match(/\{[\s\S]*\}/);
+        if (!match) throw new Error("AI không trả về đúng JSON");
+        const mapping = JSON.parse(match[0]);
+
+        batch.forEach((it) => {
+          let suggested = mapping[it.id];
+          if (suggested && DOC_MASTER_IDS.has(suggested)) {
+            // Hậu kiểm thông minh: Nếu AI vẫn lỡ đẩy file có tên/thư mục bộ môn rõ ràng sang Thuyết minh hoặc Khác -> tự kéo về đúng bộ môn!
+            if (suggested === "07_ThuyetMinh_BaoCao" || suggested === "98_Khac_ChuaPhanLoai") {
+              const relDir = it.relPath.includes("/") ? it.relPath.slice(0, it.relPath.lastIndexOf("/")) : "";
+              const strong = detectDisciplineSignal(it.name) || detectDisciplineSignal(relDir);
+              if (strong) {
+                suggested = strong.folder;
+              }
+            }
+            it.targetFolder = suggested;
+            it.reason = "AI Gemini";
+            it.isAI = true;
+            updated++;
+          }
+        });
       }
 
-      if (!outText) throw new Error(lastErr || "AI không phản hồi");
-      const match = outText.match(/\{[\s\S]*\}/);
-      if (!match) throw new Error("AI không trả về đúng JSON");
-      const mapping = JSON.parse(match[0]);
-
-      let updated = 0;
-      dsState.items.forEach((it) => {
-        const suggested = mapping[it.id];
-        if (suggested && DOC_MASTER_IDS.has(suggested)) {
-          it.targetFolder = suggested;
-          it.reason = "AI Gemini";
-          it.isAI = true;
-          updated++;
-        }
-      });
       renderDocSortUI();
-      showToast(`🤖 AI đã phân loại thông minh ${updated} file hồ sơ!`);
+      showToast(`🤖 AI đã phân loại chính xác ${updated} file hồ sơ!`);
     } catch (err) {
       showToast("Lỗi AI phân loại: " + ((err && err.message) || "Kiểm tra API Key").slice(0, 80));
     } finally {
