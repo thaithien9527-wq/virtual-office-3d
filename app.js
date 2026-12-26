@@ -2321,29 +2321,28 @@
   ];
 
   const DOC_CDE_TARGETS = [
-    { id: "00_PhapLy_HopDong", group: "Hồ sơ Dự án chung", label: "00_PhapLy_HopDong · Pháp lý / GPXD / HĐ" },
-    { id: "04_ThamDinh_ThamTra_PCCC", group: "Hồ sơ Dự án chung", label: "04_ThamDinh_ThamTra_PCCC · Thẩm tra / SXD / PCCC" },
-    { id: "05_DuToan_QS_DauThau", group: "Hồ sơ Dự án chung", label: "05_DuToan_QS_DauThau · Dự toán / BOQ / HSMT" },
-    { id: "06_QuanLy_RFI_BienBan", group: "Hồ sơ Dự án chung", label: "06_QuanLy_RFI_BienBan · RFI / Công văn / BB họp" },
+    { id: "00_PhapLy_HopDong_Chung", group: "Hồ sơ Dự án chung", label: "00_PhapLy_HopDong_Chung · GPXD / 1-500 / HĐ tổng" },
     ...DOC_STAGES.flatMap((st) =>
       DOC_DISCIPLINES.map((d) => ({
-        id: `${st.id}/${d.id}`,
-        group: st.label,
-        label: `${st.short} / ${d.label}`
+        id: `01_CongTrinhChinh/${st.id}/${d.id}`,
+        group: `Khối chính · ${st.label}`,
+        label: `Khối chính / ${st.short} / ${d.label}`
       }))
     ),
+    { id: "01_CongTrinhChinh/04_ThamDinh_ThamTra_PCCC", group: "Khối chính · Quản lý & HS khác", label: "Khối chính / 04_ThamDinh_ThamTra_PCCC" },
+    { id: "01_CongTrinhChinh/05_DuToan_QS_ThanhToan", group: "Khối chính · Quản lý & HS khác", label: "Khối chính / 05_DuToan_QS_ThanhToan (BOQ/TT/BL)" },
+    { id: "01_CongTrinhChinh/06_QuanLy_RFI_BienBan", group: "Khối chính · Quản lý & HS khác", label: "Khối chính / 06_QuanLy_RFI_BienBan" },
+    { id: "02_NhaMau_SalesGallery/01_ThietKe_BanVe", group: "Hạng mục Nhà mẫu (Sales Gallery)", label: "Nhà mẫu / 01_ThietKe_BanVe" },
+    { id: "02_NhaMau_SalesGallery/02_ThiCong_NhaThau", group: "Hạng mục Nhà mẫu (Sales Gallery)", label: "Nhà mẫu / 02_ThiCong_NhaThau" },
+    { id: "02_NhaMau_SalesGallery/03_HopDong_ThanhToan_BaoLanh", group: "Hạng mục Nhà mẫu (Sales Gallery)", label: "Nhà mẫu / 03_HopDong_ThanhToan_BaoLanh" },
     { id: "98_ChuaPhanLoai", group: "Khác", label: "98_ChuaPhanLoai · Khác / Cần kiểm tra" }
   ];
 
   const DOC_CDE_IDS = new Set(DOC_CDE_TARGETS.map((t) => t.id));
   const DOC_ROOT_MASTER_NAMES = new Set([
-    "00_PhapLy_HopDong",
-    "01_ThietKe_TKCS",
-    "02_ThietKe_TKKT",
-    "03_ThietKe_BVTC",
-    "04_ThamDinh_ThamTra_PCCC",
-    "05_DuToan_QS_DauThau",
-    "06_QuanLy_RFI_BienBan",
+    "00_PhapLy_HopDong_Chung",
+    "01_CongTrinhChinh",
+    "02_NhaMau_SalesGallery",
     "98_ChuaPhanLoai"
   ]);
 
@@ -2398,14 +2397,43 @@
     return "";
   }
 
-  function buildDatedDestName(originalName, itemDate) {
+  function buildDatedDestName(originalName, itemDate, parentTag) {
+    const clean = originalName.trim();
+    const withParent = parentTag && !stripVN(clean).includes(stripVN(parentTag)) ? `${parentTag} - ${clean}` : clean;
+    const prefixCb = document.getElementById("ds-prefix-date");
+    const shouldPrefix = !!(prefixCb && prefixCb.checked);
+    if (!shouldPrefix) return withParent;
+
     const batchDateEl = document.getElementById("ds-batch-date");
     const dateStr = itemDate || (batchDateEl && batchDateEl.value) || new Date().toISOString().slice(0, 10);
-    // Nếu tên đã bắt đầu bằng ngày YYYY-MM-DD hoặc YYYYMMDD -> giữ nguyên để tránh lặp ngày
-    if (/^(20\d{2})[\-._]?(\d{2})[\-._]?(\d{2})/.test(originalName.trim())) {
-      return originalName.trim();
+    if (/^(20\d{2})[\-._]?(\d{2})[\-._]?(\d{2})/.test(withParent)) {
+      return withParent;
     }
-    return `${dateStr}_${originalName.trim()}`;
+    return `${dateStr}_${withParent}`;
+  }
+
+  function isSalesGalleryContext(text) {
+    const t = stripVN(text);
+    return ["nha mau", "nhamau", "sales gallery", "salegallery", "sale gallery", "can ho mau", "nha ban hang"].some((k) => t.includes(k));
+  }
+
+  function isPaymentOrFinanceText(text) {
+    const t = stripVN(text);
+    return ["thanh toan", "thanhtoan", "quyet toan", "bao lanh", "chung thu", "tam ung", "nghiem thu", "hoa don", "gia tri hop dong"].some((k) => t.includes(k));
+  }
+
+  function extractContractorTag(name, relDir) {
+    const tName = stripVN(name);
+    const isGeneric = /^(dot\s*\d+|ho so thanh toan|\d+\.\s*ho so thanh toan|thanh toan|hop dong|ban ve)$/i.test(tName.trim());
+    if (!isGeneric || !relDir) return "";
+    const segs = relDir.split("/").filter(Boolean);
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const s = segs[i];
+      const st = stripVN(s);
+      if (isSalesGalleryContext(s) || st.includes("thiet ke") || st.includes("thanh toan") || st.includes("phe duyet")) continue;
+      return s;
+    }
+    return "";
   }
 
   function detectStageSignal(text) {
@@ -2475,51 +2503,67 @@
   }
 
   function classifyCDEEntry(name, relDir, isDirectory) {
-    const stageFromSelf = detectStageSignal(name);
-    const stageFromDir = detectStageSignal(relDir);
-    const stageId = stageFromSelf || stageFromDir || getDefaultStageId();
-    const stageLocked = !!(stageFromSelf || stageFromDir);
-
+    const fullContext = (relDir ? relDir + " / " : "") + name;
     const tName = stripVN(name);
     const nearText = stripVN((relDir ? relDir.split("/").slice(-2).join(" / ") + " / " : "") + name);
     const nearPadded = " " + nearText.replace(/[^a-z0-9]+/g, " ") + " ";
     const ext = isDirectory ? "" : getFileExt(name);
 
-    // 1. Thẩm định / Thẩm tra / Thẩm duyệt PCCC (ưu tiên nếu tên nói rõ là Thẩm tra / Thẩm định / Thẩm duyệt)
-    if (["tham tra", "tham dinh", "tham duyet", "gop y sxd", "so xd", "sxd"].some((k) => tName.includes(k))) {
-      return { targetPath: "04_ThamDinh_ThamTra_PCCC", reason: "Thẩm tra / Thẩm định", confident: true, stageLocked: true };
+    // 0. TÁCH RIÊNG HẠNG MỤC NHÀ MẪU (Sales Gallery) — không bao giờ lẫn với Khối công trình chính!
+    if (isSalesGalleryContext(fullContext)) {
+      if (isPaymentOrFinanceText(nearText) || ["hop dong", "phu luc", "hsmt", "du toan", "boq"].some((k) => nearText.includes(k))) {
+        return { targetPath: "02_NhaMau_SalesGallery/03_HopDong_ThanhToan_BaoLanh", reason: "Nhà mẫu · Thanh toán/HĐ", confident: true, stageLocked: true };
+      }
+      if (["thi cong", "cung cap", "lap dat", "nha thau", "ttcp", "ma luong", "bien ban"].some((k) => nearText.includes(k))) {
+        return { targetPath: "02_NhaMau_SalesGallery/02_ThiCong_NhaThau", reason: "Nhà mẫu · Thi công/NT", confident: true, stageLocked: true };
+      }
+      if (detectDisciplineOnly(nearText) || isDrawingFolderName(name) || ["thiet ke", "concept", "3d", "render"].some((k) => nearText.includes(k))) {
+        return { targetPath: "02_NhaMau_SalesGallery/01_ThietKe_BanVe", reason: "Nhà mẫu · Thiết kế", confident: true, stageLocked: true };
+      }
+      return { targetPath: "02_NhaMau_SalesGallery/02_ThiCong_NhaThau", reason: "Hạng mục Nhà mẫu", confident: !isDirectory, stageLocked: true };
     }
 
-    // 2. Bộ môn thiết kế cụ thể (từ Tên trước, rồi mới tới Thư mục cha gần nhất)
+    const stageFromSelf = detectStageSignal(name);
+    const stageFromDir = detectStageSignal(relDir);
+    const stageId = stageFromSelf || stageFromDir || getDefaultStageId();
+    const stageLocked = !!(stageFromSelf || stageFromDir);
+
+    // 1. Thẩm định / Thẩm tra / Thẩm duyệt PCCC
+    if (["tham tra", "tham dinh", "tham duyet", "gop y sxd", "so xd", "sxd"].some((k) => tName.includes(k))) {
+      return { targetPath: "01_CongTrinhChinh/04_ThamDinh_ThamTra_PCCC", reason: "Thẩm tra / Thẩm định", confident: true, stageLocked: true };
+    }
+
+    // 2. Hồ sơ Thanh toán / Bảo lãnh / Dự toán / QS / BOQ / Đấu thầu
+    if (
+      [".g8", ".eta", ".f1"].includes(ext) ||
+      isPaymentOrFinanceText(nearText) ||
+      ["du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau", "moi thau", "don gia", "chao gia"].some((k) => nearText.includes(k)) ||
+      ["qs", "dt"].some((w) => nearPadded.includes(" " + w + " "))
+    ) {
+      return { targetPath: "01_CongTrinhChinh/05_DuToan_QS_ThanhToan", reason: isPaymentOrFinanceText(nearText) ? "Thanh toán / Bảo lãnh" : "Dự toán / QS / BOQ", confident: true, stageLocked: true };
+    }
+
+    // 3. Bộ môn thiết kế cụ thể
     const discFromName = detectDisciplineOnly(name);
     if (discFromName) {
-      return { targetPath: `${stageId}/${discFromName.disc}`, reason: discFromName.reason, confident: true, stageLocked };
+      return { targetPath: `01_CongTrinhChinh/${stageId}/${discFromName.disc}`, reason: discFromName.reason, confident: true, stageLocked };
     }
     if (!isDirectory && relDir) {
       const segs = relDir.split("/").filter(Boolean);
       for (let i = segs.length - 1; i >= 0; i--) {
         const discFromSeg = detectDisciplineOnly(segs[i]);
         if (discFromSeg) {
-          return { targetPath: `${stageId}/${discFromSeg.disc}`, reason: `${discFromSeg.reason} (thư mục)`, confident: true, stageLocked };
+          return { targetPath: `01_CongTrinhChinh/${stageId}/${discFromSeg.disc}`, reason: `${discFromSeg.reason} (thư mục)`, confident: true, stageLocked };
         }
       }
     }
 
-    // 3. Dự toán / QS / BOQ / Đấu thầu
-    if (
-      [".g8", ".eta", ".f1"].includes(ext) ||
-      ["du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau", "moi thau", "don gia", "chao gia"].some((k) => nearText.includes(k)) ||
-      ["qs", "dt"].some((w) => nearPadded.includes(" " + w + " "))
-    ) {
-      return { targetPath: "05_DuToan_QS_DauThau", reason: "Dự toán / QS / BOQ", confident: true, stageLocked: true };
-    }
-
-    // 4. Pháp lý / Hợp đồng / GPXD / Quy hoạch
+    // 4. Pháp lý / Hợp đồng / GPXD / Quy hoạch chung dự án
     if (
       ["phap ly", "phaply", "gpxd", "giay phep", "hop dong", "phu luc", "quyet dinh", "quy hoach", "1/500", "1_500", "chung chi"].some((k) => nearText.includes(k)) ||
       ["hd", "qd"].some((w) => nearPadded.includes(" " + w + " "))
     ) {
-      return { targetPath: "00_PhapLy_HopDong", reason: "Pháp lý / Hợp đồng", confident: true, stageLocked: true };
+      return { targetPath: "00_PhapLy_HopDong_Chung", reason: "Pháp lý / Hợp đồng", confident: true, stageLocked: true };
     }
 
     // 5. Quản lý / RFI / Công văn / Biên bản họp / Danh mục
@@ -2527,23 +2571,26 @@
       ["rfi", "cong van", "bien ban", "minutes", "mom", "danh muc", "kiem ke", "tien do", "schedule", "submittal", "transmittal"].some((k) => nearText.includes(k)) ||
       ["cv", "bb", "dm"].some((w) => nearPadded.includes(" " + w + " "))
     ) {
-      return { targetPath: "06_QuanLy_RFI_BienBan", reason: "RFI / Công văn / BB", confident: true, stageLocked: true };
+      return { targetPath: "01_CongTrinhChinh/06_QuanLy_RFI_BienBan", reason: "RFI / Công văn / BB", confident: true, stageLocked: true };
     }
 
-    // 6. Thuyết minh / Báo cáo tổng hợp giai đoạn
+    // 6. Thuyết minh / Báo cáo tổng hợp hoặc thư mục lá trùng tên Giai đoạn (VD: TKCS)
     if (
       ["thuyet minh", "bao cao", "tong hop", "spec", "specification"].some((k) => nearText.includes(k)) ||
       [".pptx", ".ppt"].includes(ext)
     ) {
-      return { targetPath: `${stageId}/00_TongHop_ThuyetMinh`, reason: "Thuyết minh tổng hợp", confident: true, stageLocked };
+      return { targetPath: `01_CongTrinhChinh/${stageId}/00_TongHop_ThuyetMinh`, reason: "Thuyết minh tổng hợp", confident: true, stageLocked };
+    }
+    if (isDirectory && stageFromSelf && !discFromName) {
+      return { targetPath: `01_CongTrinhChinh/${stageFromSelf}/00_TongHop_ThuyetMinh`, reason: `Tổng hợp ${stageFromSelf.slice(-4)}`, confident: false, stageLocked: true };
     }
 
     // 7. Fallback theo đuôi file lẻ
     if ([".xlsx", ".xls", ".csv"].includes(ext)) {
-      return { targetPath: "05_DuToan_QS_DauThau", reason: `Bảng tính ${ext}`, confident: false, stageLocked: true };
+      return { targetPath: "01_CongTrinhChinh/05_DuToan_QS_ThanhToan", reason: `Bảng tính ${ext}`, confident: false, stageLocked: true };
     }
     if ([".docx", ".doc", ".msg", ".eml"].includes(ext)) {
-      return { targetPath: "06_QuanLy_RFI_BienBan", reason: `Văn bản / Email ${ext}`, confident: false, stageLocked: true };
+      return { targetPath: "01_CongTrinhChinh/06_QuanLy_RFI_BienBan", reason: `Văn bản / Email ${ext}`, confident: false, stageLocked: true };
     }
 
     return { targetPath: "98_ChuaPhanLoai", reason: "Cần xác nhận", confident: false, stageLocked: false };
@@ -2692,12 +2739,11 @@
       defStageEl.addEventListener("change", () => {
         const newStage = defStageEl.value;
         dsState.items.forEach((it) => {
-          if (!it.stageLocked && it.targetPath.includes("/")) {
-            const disc = it.targetPath.split("/")[1];
-            it.targetPath = `${newStage}/${disc}`;
+          if (!it.stageLocked && it.targetPath.startsWith("01_CongTrinhChinh/0") && it.targetPath.split("/").length === 3) {
+            const disc = it.targetPath.split("/")[2];
+            it.targetPath = `01_CongTrinhChinh/${newStage}/${disc}`;
           }
         });
-        // Đồng bộ luôn Giai đoạn trong khung ghi nhận Office 3D
         const officeStage = document.getElementById("ds-stage");
         if (officeStage) {
           if (newStage.includes("TKCS")) officeStage.value = "TKCS";
@@ -2708,7 +2754,9 @@
       });
     }
 
-    // Đổi ngày phát hành -> cập nhật preview đường dẫn đích ngay
+    // Bật/tắt gắn tiền tố ngày & đổi ngày phát hành
+    const prefixCb = document.getElementById("ds-prefix-date");
+    if (prefixCb) prefixCb.addEventListener("change", () => renderDocSortUI());
     const batchDateEl = document.getElementById("ds-batch-date");
     if (batchDateEl) {
       batchDateEl.addEventListener("change", () => renderDocSortUI());
@@ -2784,9 +2832,13 @@
         else officeStageEl.value = "TKKT";
       }
     }
-    const dt = extractDateFromText(rootName) || extractDateFromText(combined);
+    const dtRoot = extractDateFromText(rootName);
+    const dt = dtRoot || extractDateFromText(combined);
     const batchDateEl = document.getElementById("ds-batch-date");
     if (dt && batchDateEl) batchDateEl.value = dt;
+    // Chỉ tự bật "Gắn ngày" nếu chính tên thư mục gốc là 1 đợt bàn giao có ngày; nếu là kho tổng nhiều năm -> tự tắt!
+    const prefixCb = document.getElementById("ds-prefix-date");
+    if (prefixCb) prefixCb.checked = !!dtRoot;
   }
 
   function isDrawingFolderName(name) {
@@ -2881,6 +2933,7 @@
             fileObj: null,
             targetPath: cls.targetPath,
             itemDate: extractDateFromText(dirEntry.name) || extractDateFromText(relDir),
+            parentTag: extractContractorTag(dirEntry.name, relDir),
             stageLocked: cls.stageLocked,
             reason: cls.reason,
             isAI: false,
@@ -2916,6 +2969,7 @@
             fileObj: null,
             targetPath: cls.targetPath,
             itemDate: extractDateFromText(dirEntry.name) || extractDateFromText(relDir),
+            parentTag: extractContractorTag(dirEntry.name, relDir),
             stageLocked: cls.stageLocked,
             reason: hasDrawings ? "Gói bản vẽ" : cls.reason,
             isAI: false,
@@ -3083,6 +3137,7 @@
             fileObj: null,
             targetPath: cls.targetPath,
             itemDate: extractDateFromText(dirName) || extractDateFromText(relDir),
+            parentTag: extractContractorTag(dirName, relDir),
             stageLocked: cls.stageLocked,
             reason: cls.confident ? cls.reason : (isDrawingFolderName(dirName) || nodeHasDirectDrawings(subNode) ? "Gói bản vẽ" : cls.reason),
             isAI: false,
@@ -3196,7 +3251,12 @@
     Object.keys(counts)
       .sort()
       .forEach((k) => {
-        const shortK = k.replace("01_ThietKe_", "").replace("02_ThietKe_", "").replace("03_ThietKe_", "");
+        const shortK = k
+          .replace("01_CongTrinhChinh/01_ThietKe_", "Chính/")
+          .replace("01_CongTrinhChinh/02_ThietKe_", "Chính/")
+          .replace("01_CongTrinhChinh/03_ThietKe_", "Chính/")
+          .replace("01_CongTrinhChinh/", "Chính/")
+          .replace("02_NhaMau_SalesGallery/", "Nhà mẫu/");
         chipHtml.push(
           `<button class="ds-chip ${dsState.filterKey === k ? "on" : ""}" data-key="${escapeHTML(k)}">${escapeHTML(shortK)} <b>${counts[k]}</b></button>`
         );
@@ -3233,7 +3293,7 @@
 
     tbody.innerHTML = visible
       .map((it) => {
-        const datedName = buildDatedDestName(it.name, it.itemDate);
+        const datedName = buildDatedDestName(it.name, it.itemDate, it.parentTag);
         const destPreview = `${it.targetPath}/${datedName}${it.kind === "directory" ? "/" : ""}`;
         return `
       <tr style="${it.checked ? "" : "opacity:0.55"}">
@@ -3327,11 +3387,12 @@
           `Giai đoạn mặc định của đợt này là: ${defaultStage}.\n` +
           `Hãy ánh xạ mỗi mục dưới đây vào ĐÚNG 1 đường dẫn đích hợp lệ trong danh sách sau:\n${targetListDesc}\n\n` +
           `NGUYÊN TẮC BẮT BUỘC:\n` +
-          `1. BỘ MÔN LUÔN THẮNG ĐỊNH DẠNG FILE: Nếu tên hoặc đường dẫn ghi rõ bộ môn (KẾT CẤU / DD-S / -S- / TKTC -> 02_KetCau; KIẾN TRÚC / DD-A -> 01_KienTruc; MEP / -M- / -E- / -P- -> 03_MEP; PCCC / -FP- -> 04_PCCC; NỘI THẤT / CẢNH QUAN -> 05_NoiThat_CanhQuan), thì mọi gói thư mục hoặc file (kể cả .msg, .docx, .rar, .pdf) đều phải về đúng nhánh [Giai đoạn]/[Bộ môn].\n` +
-          `2. Xác định đúng Giai đoạn nếu đường dẫn có TKCS/SD -> 01_ThietKe_TKCS, TKKT/DD -> 02_ThietKe_TKKT, BVTC/CD/TKTC -> 03_ThietKe_BVTC; nếu không rõ thì dùng ${defaultStage}.\n` +
-          `3. Pháp lý / GPXD / Hợp đồng -> 00_PhapLy_HopDong. Thẩm tra / Thẩm định SXD / Thẩm duyệt PCCC -> 04_ThamDinh_ThamTra_PCCC. Dự toán / BOQ / HSMT -> 05_DuToan_QS_DauThau. RFI / Công văn / Biên bản họp -> 06_QuanLy_RFI_BienBan.\n\n` +
+          `1. TÁCH RIÊNG NHÀ MẪU (Sales Gallery): Mọi mục nằm trong đường dẫn hoặc tên có chữ "Sales Gallery", "Nha mau", "Nhà mẫu" PHẢI vào 1 trong 3 nhánh "02_NhaMau_SalesGallery/..." (01_ThietKe_BanVe, 02_ThiCong_NhaThau, hoặc 03_HopDong_ThanhToan_BaoLanh nếu là thanh toán/bảo lãnh/hợp đồng).\n` +
+          `2. BỘ MÔN LUÔN THẮNG ĐỊNH DẠNG FILE (Khối chính): Nếu tên hoặc đường dẫn ghi rõ bộ môn (KẾT CẤU / DD-S / -S- / TKTC -> 02_KetCau; KIẾN TRÚC / DD-A -> 01_KienTruc; MEP / -M- / -E- / -P- -> 03_MEP; PCCC / -FP- -> 04_PCCC; NỘI THẤT / CẢNH QUAN -> 05_NoiThat_CanhQuan), thì mọi gói thư mục hoặc file (kể cả .msg, .docx, .rar, .pdf) đều phải về đúng nhánh 01_CongTrinhChinh/[Giai đoạn]/[Bộ môn].\n` +
+          `3. Hồ sơ Thanh toán, Quyết toán, Chứng thư bảo lãnh, Tạm ứng, Dự toán, BOQ, HSMT -> 01_CongTrinhChinh/05_DuToan_QS_ThanhToan (hoặc 02_NhaMau_SalesGallery/03_HopDong_ThanhToan_BaoLanh nếu thuộc Nhà mẫu).\n` +
+          `4. Pháp lý / GPXD / 1-500 / Hợp đồng tổng -> 00_PhapLy_HopDong_Chung. Thẩm tra / Thẩm định SXD / Thẩm duyệt PCCC -> 01_CongTrinhChinh/04_ThamDinh_ThamTra_PCCC. RFI / Công văn / Biên bản họp -> 01_CongTrinhChinh/06_QuanLy_RFI_BienBan.\n\n` +
           `Danh sách mục (JSON):\n${JSON.stringify(listPayload)}\n\n` +
-          `Trả về duy nhất 1 JSON object không markdown dạng {"d_1":"02_ThietKe_TKKT/02_KetCau","f_2":"00_PhapLy_HopDong",...}.`;
+          `Trả về duy nhất 1 JSON object không markdown dạng {"d_1":"01_CongTrinhChinh/02_ThietKe_TKKT/02_KetCau","f_2":"02_NhaMau_SalesGallery/03_HopDong_ThanhToan_BaoLanh",...}.`;
 
         const tryModels = activeModel ? [activeModel, ...modelNames.filter((m) => m !== activeModel)] : modelNames;
         let outText = "";
@@ -3374,12 +3435,16 @@
         batch.forEach((it) => {
           let suggested = mapping[it.id];
           if (suggested && DOC_CDE_IDS.has(suggested)) {
-            // Hậu kiểm bảo vệ: không để AI đẩy nhầm mục có bộ môn rõ ràng sang Chưa phân loại hay RFI/Thuyết minh
-            if (suggested === "98_ChuaPhanLoai" || suggested === "06_QuanLy_RFI_BienBan" || suggested.endsWith("/00_TongHop_ThuyetMinh")) {
+            // Hậu kiểm bảo vệ: giữ tách biệt Nhà mẫu & không đẩy nhầm mục có bộ môn rõ ràng sang Chưa phân loại
+            if (isSalesGalleryContext(it.relPath) && !suggested.startsWith("02_NhaMau_SalesGallery/")) {
+              suggested = isPaymentOrFinanceText(it.relPath)
+                ? "02_NhaMau_SalesGallery/03_HopDong_ThanhToan_BaoLanh"
+                : "02_NhaMau_SalesGallery/02_ThiCong_NhaThau";
+            } else if (suggested === "98_ChuaPhanLoai" || suggested === "01_CongTrinhChinh/06_QuanLy_RFI_BienBan" || suggested.endsWith("/00_TongHop_ThuyetMinh")) {
               const disc = detectDisciplineOnly(it.name) || detectDisciplineOnly(it.relPath);
               if (disc) {
                 const st = detectStageSignal(it.relPath) || defaultStage;
-                suggested = `${st}/${disc.disc}`;
+                suggested = `01_CongTrinhChinh/${st}/${disc.disc}`;
               }
             }
             it.targetPath = suggested;
@@ -3533,7 +3598,7 @@
     selected.forEach((it) => {
       if (it.kind === "directory") {
         if (!incomingByPath[it.targetPath]) incomingByPath[it.targetPath] = new Set();
-        incomingByPath[it.targetPath].add(buildDatedDestName(it.name, it.itemDate));
+        incomingByPath[it.targetPath].add(buildDatedDestName(it.name, it.itemDate, it.parentTag));
       }
     });
 
@@ -3545,7 +3610,7 @@
 
     for (let i = 0; i < selected.length; i++) {
       const it = selected[i];
-      const datedName = buildDatedDestName(it.name, it.itemDate);
+      const datedName = buildDatedDestName(it.name, it.itemDate, it.parentTag);
       const pct = Math.round(((i + 1) / selected.length) * 100);
       progFill.style.width = pct + "%";
       progText.textContent = `(${i + 1}/${selected.length}) Đang ${mode === "move" ? "di chuyển" : "sao chép"}: ${datedName} → ${it.targetPath}/`;
@@ -3654,7 +3719,7 @@
     if (!dsState.items.length) return;
     const rowsHtml = dsState.items
       .map((it, i) => {
-        const destPreview = `${it.targetPath}/${buildDatedDestName(it.name, it.itemDate)}`;
+        const destPreview = `${it.targetPath}/${buildDatedDestName(it.name, it.itemDate, it.parentTag)}`;
         return `
       <tr>
         <td style="text-align:center">${i + 1}</td>
@@ -3707,7 +3772,7 @@
     selected.forEach((it) => {
       const safeRel = it.relPath.replace(/\//g, "\\").replace(/'/g, "''");
       const safeDstDir = it.targetPath.replace(/\//g, "\\").replace(/'/g, "''");
-      const datedName = buildDatedDestName(it.name, it.itemDate).replace(/'/g, "''");
+      const datedName = buildDatedDestName(it.name, it.itemDate, it.parentTag).replace(/'/g, "''");
       const recFlag = (mode === "copy" && it.kind === "directory") ? " -Recurse" : "";
       lines.push(`$src = Join-Path $root '${safeRel}'`);
       lines.push(`$dstDir = Join-Path $dstRoot '${safeDstDir}'`);
