@@ -6,6 +6,7 @@ class VirtualOffice3D {
     this.pillsLayer = pillsLayer;
     this.onSelectRoom = options.onSelectRoom || function () {};
     this.onHoverRoom = options.onHoverRoom || function () {};
+    this.onClickMonitor = options.onClickMonitor || function () {};
 
     this.data = null;
     this.activeFloor = 1; // 1, 2, 3 hoặc 'all'
@@ -18,6 +19,8 @@ class VirtualOffice3D {
     this.roomEntries = {}; // roomId -> { room, floorId, hitMesh, highlightMesh, anchorPos, pillEl, group }
     this.animatedAvatars = [];
     this.seatedAvatars = {}; // staffName -> avatarGroup
+    this.seatedAvatarMeta = {}; // staffName -> { name, floorId, roomId, x, y, z }
+    this.monitorHitMeshes = []; // clickable 3D computer monitors
     this.animatedRings = [];
     this.walkers = [];
     this.speechBubbles = [];
@@ -260,6 +263,9 @@ class VirtualOffice3D {
     this.floorGroups = {};
     this.roomEntries = {};
     this.animatedAvatars = [];
+    this.seatedAvatars = {};
+    this.seatedAvatarMeta = {};
+    this.monitorHitMeshes = [];
     this.animatedRings = [];
 
     const floorSpacing = 5.4;
@@ -391,6 +397,43 @@ class VirtualOffice3D {
 
   triggerCafeSpeech(senderName, message) {
     this.sendPersonToSpot(senderName, "p1_cafe", message);
+  }
+
+  _findAvatarMeta(personName) {
+    const low = String(personName || "").trim().toLowerCase();
+    if (!low) return null;
+    const keys = Object.keys(this.seatedAvatarMeta || {});
+    for (const k of keys) {
+      if (k.toLowerCase() === low) return this.seatedAvatarMeta[k];
+    }
+    for (const k of keys) {
+      const kl = k.toLowerCase();
+      if (low.includes(kl) || kl.includes(low)) return this.seatedAvatarMeta[k];
+    }
+    return null;
+  }
+
+  triggerStaffSpeech(senderName, message, opts) {
+    const o = opts || {};
+    let clean = String(message || "")
+      .replace(/^\[REP:[^\]]*\]\s*/, "")
+      .replace(/\[IMG:[^\]]*\]/, "🖼️ [Hình ảnh]")
+      .trim();
+    if (!clean) return;
+    const shortMsg = clean.length > 58 ? clean.slice(0, 56) + "…" : clean;
+
+    // 1. Luôn hiện bong bóng nội dung chat ngay trên đầu người nhắn!
+    const meta = this._findAvatarMeta(senderName);
+    if (meta) {
+      this._spawnBubble(meta.floorId, meta.x, 1.85, meta.z, `${meta.name}: ${shortMsg}`, 5400);
+    }
+
+    // 2. Chỉ đứng dậy đi khi có động từ hoạt động hoặc giao việc!
+    if (o.shouldWalk) {
+      const walkerName = o.walkerName || senderName;
+      const targetRoomId = o.targetRoomId || "p1_cafe";
+      this.sendPersonToSpot(walkerName, targetRoomId, o.walkBubble || shortMsg);
+    }
   }
 
   _spawnBubble(floorId, x, y, z, text, durationMs) {
@@ -550,7 +593,10 @@ class VirtualOffice3D {
     }
 
     // 5. Nội thất theo loại phòng + nhân sự thu nhỏ
+    this._currentBuildFloorId = floorId;
+    this._currentBuildRoom = room;
     this._populateFurniture(rGroup, room, cx, cz);
+    this._currentBuildRoom = null;
 
     floorGroup.add(rGroup);
 
@@ -1025,6 +1071,24 @@ class VirtualOffice3D {
       const kb = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.02, 0.12), this.mats.metalDark);
       kb.position.set(0, 0.76, -0.14);
       g.add(kb);
+
+      // Hitbox vô hình bao quanh màn hình máy tính để bấm trực tiếp vào máy tính 3D mở khung Chat!
+      if (this._currentBuildRoom) {
+        const monHit = new THREE.Mesh(
+          new THREE.BoxGeometry(0.76, 0.56, 0.36),
+          new THREE.MeshBasicMaterial({ visible: false })
+        );
+        monHit.position.set(0, 1.03, 0.12);
+        monHit.userData = {
+          isMonitor: true,
+          roomId: this._currentBuildRoom.id,
+          floorId: this._currentBuildFloorId || 1,
+          deskX: x,
+          deskZ: z
+        };
+        g.add(monHit);
+        this.monitorHitMeshes.push(monHit);
+      }
     }
 
     parent.add(g);
@@ -1301,6 +1365,14 @@ class VirtualOffice3D {
 
     if (isSeated && staffMember && staffMember.name) {
       this.seatedAvatars[staffMember.name] = g;
+      this.seatedAvatarMeta[staffMember.name] = {
+        name: staffMember.name,
+        floorId: this._currentBuildFloorId || 1,
+        roomId: this._currentBuildRoom ? this._currentBuildRoom.id : null,
+        x,
+        y: baseY + 1.4,
+        z
+      };
     }
 
     parent.add(g);
@@ -1494,6 +1566,13 @@ class VirtualOffice3D {
     });
 
     this.canvas.addEventListener("pointermove", (e) => {
+      const monHit = this._raycastMonitor(e);
+      if (monHit) {
+        this.canvas.classList.add("pointer");
+        this.canvas.title = `💻 Bấm vào máy tính để chat với ${monHit.staffName || "nhân sự phòng này"}`;
+        return;
+      }
+      this.canvas.title = "";
       const hit = this._raycastRoom(e);
       this._setHover(hit);
     });
@@ -1501,11 +1580,50 @@ class VirtualOffice3D {
     this.canvas.addEventListener("pointerup", (e) => {
       const dist = Math.hypot(e.clientX - this.pointerDownPos.x, e.clientY - this.pointerDownPos.y);
       if (dist > 6) return; // Đang xoay/pan camera, không phải click
+      const monHit = this._raycastMonitor(e);
+      if (monHit) {
+        this.onClickMonitor(monHit.staffName, monHit.roomId, monHit.floorId);
+        return;
+      }
       const hit = this._raycastRoom(e);
       if (hit) {
         this.selectRoom(hit);
       }
     });
+  }
+
+  _raycastMonitor(e) {
+    if (!this.monitorHitMeshes || !this.monitorHitMeshes.length) return null;
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const activeMons = this.monitorHitMeshes.filter((m) => {
+      const fg = this.floorGroups[m.userData.floorId];
+      return fg && fg.visible;
+    });
+    if (!activeMons.length) return null;
+    const intersects = this.raycaster.intersectObjects(activeMons, false);
+    if (!intersects.length) return null;
+
+    const ud = intersects[0].object.userData;
+    // Tìm nhân sự ngồi gần màn hình này nhất trong phòng
+    let bestName = "";
+    let bestDist = Infinity;
+    Object.values(this.seatedAvatarMeta || {}).forEach((meta) => {
+      if (meta.roomId === ud.roomId) {
+        const d = Math.hypot(meta.x - ud.deskX, meta.z - ud.deskZ);
+        if (d < bestDist) {
+          bestDist = d;
+          bestName = meta.name;
+        }
+      }
+    });
+    if (!bestName && this.roomEntries[ud.roomId] && this.roomEntries[ud.roomId].room.lead) {
+      bestName = this.roomEntries[ud.roomId].room.lead;
+    }
+    return { staffName: bestName, roomId: ud.roomId, floorId: ud.floorId };
   }
 
   _raycastRoom(e) {
@@ -1656,28 +1774,7 @@ class VirtualOffice3D {
       return false;
     };
 
-    // Quy tắc tự đi dạo tiết chế: tối đa 1 người đi tại 1 thời điểm, giãn cách 45-60 giây mới có 1 lượt
-    const anyWalking = this.walkers.some((w) => w.state !== "seated");
-    if (!anyWalking && now >= (this.nextAmbientWalkAt || 0)) {
-      const seatedList = this.walkers.filter((w) => w.state === "seated");
-      if (seatedList.length) {
-        const pick = seatedList[Math.floor(Math.random() * seatedList.length)];
-        const spot = pick.ambientSpots[Math.floor(Math.random() * pick.ambientSpots.length)];
-        const seatedMesh = this.seatedAvatars[pick.name];
-        if (seatedMesh) seatedMesh.visible = false;
-        pick.mesh.position.set(pick.doorX, 0, pick.doorZ);
-        pick.waypoints = [
-          { x: pick.doorX, z: 0.25 },
-          { x: spot.x, z: 0.25 },
-          { x: spot.x, z: spot.z }
-        ];
-        pick.wpIndex = 0;
-        pick.pendingBubble = `${pick.name}: ${spot.lines[Math.floor(Math.random() * spot.lines.length)]}`;
-        pick.mesh.visible = true;
-        pick.state = "going";
-        this.nextAmbientWalkAt = now + 48000 + Math.random() * 20000;
-      }
-    }
+    // Chỉ đứng dậy đi khi được kích hoạt (giao việc hoặc chat có động từ hoạt động) — KHÔNG tự ý đi dạo ngẫu nhiên!
 
     this.walkers.forEach((wk) => {
       const seatedMesh = this.seatedAvatars[wk.name];

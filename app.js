@@ -36,6 +36,34 @@
       renderDrawer(room, floorId);
       drawer.classList.add("open");
       office3d.setDrawerOpen(true);
+    },
+    onClickMonitor: (staffName, roomId, floorId) => {
+      // Bấm trực tiếp vào máy tính 3D của nhân sự -> mở khung Chat kiểu Zalo & tự tag @Tên nếu là đồng nghiệp!
+      const fcWidget = document.getElementById("floor-chat-widget");
+      const fcToggle = document.getElementById("fc-toggle");
+      const fcInput = document.getElementById("fc-input");
+      if (!fcWidget || !fcInput) return;
+
+      if (floorId && office3d.activeFloor !== floorId && office3d.activeFloor !== "all") {
+        office3d.setFloor(floorId, false);
+        syncFloorButtons(floorId);
+        renderFloorChatWidget();
+      }
+      fcWidget.classList.remove("collapsed");
+      if (fcToggle) fcToggle.textContent = "—";
+
+      const me = getMyChatName().toLowerCase();
+      if (staffName && staffName.toLowerCase() !== me) {
+        const tag = `@${staffName} `;
+        if (!fcInput.value.startsWith(tag)) {
+          fcInput.value = tag + fcInput.value;
+        }
+        showToast(`💻 Đang nhắn tới ${staffName} từ máy tính 3D!`);
+      } else {
+        showToast("💻 Đã mở khung Chat từ máy tính 3D của bạn!");
+      }
+      fcInput.focus();
+      fcInput.setSelectionRange(fcInput.value.length, fcInput.value.length);
     }
   });
 
@@ -165,10 +193,11 @@
         if (officeData.cafe.chat.length > 120) officeData.cafe.chat.shift();
         renderCafeChat();
         renderFloorChatWidget();
-        if (parsed.channel === "cafe" || parsed.channel === "F1" || parsed.channel === "ALL") {
-          office3d.triggerCafeSpeech(c.sender, parsed.text);
+        triggerChatVisualAndAction(c.sender, parsed.text);
+        if (!/^\[REACT:/.test(parsed.text || "")) {
+          const preview = String(parsed.text || "").replace(/^\[REP:[^\]]*\]\s*/, "").replace(/\[IMG:[^\]]*\]/, "🖼️ [Hình ảnh]");
+          showToast(`💬 [${channelLabel(parsed.channel)}] ${c.sender}: ${preview.slice(0, 44)}`);
         }
-        showToast(`💬 [${channelLabel(parsed.channel)}] ${c.sender}: ${parsed.text.slice(0, 44)}`);
       }
     });
   }
@@ -695,8 +724,8 @@
       room.tasks.unshift(newTask);
       recordHistory("add", currentRoomRef.floorId, room, newTask);
       // Nếu giao việc cho 1 phòng ở Tầng 1, cho người giao đứng dậy đi sang trao đổi nhanh rồi quay về bàn
-      if (currentRoomRef.floorId === 1 && curProf && curProf.roomId !== room.id) {
-        office3d.sendPersonToSpot(curProf.displayName.replace(" (Admin)", ""), room.id, `Gửi việc: ${title.slice(0, 36)}`);
+      if (currentRoomRef.floorId === 1 && (!curProf || curProf.roomId !== room.id)) {
+        office3d.sendPersonToSpot(getMyChatName(), room.id, `Giao việc: ${title.slice(0, 36)}`);
       }
 
       titleInput.value = "";
@@ -1202,6 +1231,9 @@
       };
       room.tasks.unshift(zTask);
       recordHistory("add", entry.floorId, room, zTask);
+      if (entry.floorId === 1) {
+        office3d.sendPersonToSpot(getMyChatName(), room.id, `Giao việc: ${title.slice(0, 36)}`);
+      }
 
       autoUpdateRoomStatusText(room);
       office3d.refreshRoomPill(room.id);
@@ -1759,6 +1791,89 @@
     return (parts[parts.length - 1] || "U").charAt(0).toUpperCase();
   }
 
+  function findRoomIdByStaffName(name) {
+    const low = String(name || "").toLowerCase();
+    for (const f of officeData.floors || []) {
+      for (const r of f.rooms || []) {
+        for (const s of r.staff || []) {
+          if (s.name && (s.name.toLowerCase() === low || low.includes(s.name.toLowerCase()))) {
+            return r.id;
+          }
+        }
+      }
+    }
+    return null;
+  }
+
+  function triggerChatVisualAndAction(sender, rawText) {
+    if (!rawText || /^\[REACT:/.test(rawText)) return;
+    const clean = String(rawText)
+      .replace(/^\[REP:[^\]]*\]\s*/, "")
+      .replace(/\[IMG:[^\]]*\]/, "🖼️ [Hình ảnh]")
+      .trim();
+    if (!clean) return;
+
+    const norm = stripVN(clean);
+    const padded = " " + norm.replace(/[^a-z0-9]+/g, " ") + " ";
+    // Động từ hoạt động kích hoạt đứng dậy đi:
+    const actionVerbs = [
+      "qua", "sang", "lay", "dua", "gui", "mang", "gap", "hop", "xem",
+      "kiem tra", "di", "chay", "ky", "trinh", "nop", "ban giao",
+      "uong", "cafe", "ca phe", "tra sua", "xuong", "len", "den", "mo keo"
+    ];
+    const hasActionVerb = actionVerbs.some((v) =>
+      v.includes(" ") ? norm.includes(v) : padded.includes(" " + v + " ")
+    );
+
+    if (!hasActionVerb) {
+      // Không có động từ hoạt động -> ngồi yên tại bàn, chỉ hiện bong bóng chat trên đầu người nhắn!
+      office3d.triggerStaffSpeech(sender, clean, { shouldWalk: false });
+      return;
+    }
+
+    // Xác định ai sẽ đi và đi tới phòng nào
+    const staffNames = getAllStaffNames();
+    const senderLow = stripVN(sender);
+    let mentionedStaff = null;
+    for (const n of staffNames) {
+      const nl = stripVN(n);
+      const shortN = nl.split(" ").pop();
+      if (nl === senderLow) continue;
+      if (norm.includes(nl) || (shortN.length >= 2 && padded.includes(" " + shortN + " "))) {
+        mentionedStaff = n;
+        break;
+      }
+    }
+
+    let walkerName = sender;
+    let targetRoomId = null;
+
+    if (norm.includes("cafe") || norm.includes("ca phe") || norm.includes("tra sua") || norm.includes("uong") || norm.includes("mo keo")) {
+      targetRoomId = "p1_cafe";
+    } else if (norm.includes("hop")) {
+      targetRoomId = "p1_hop";
+    } else if (mentionedStaff) {
+      // Nếu người gửi gọi người khác "qua chị / qua anh / qua em / sang đây" -> người ĐƯỢC GỌI đứng dậy đi sang phòng người gửi!
+      if (/(qua|sang|den|lai)\s+(chi|anh|em|phong|ban|day)/.test(norm)) {
+        walkerName = mentionedStaff;
+        targetRoomId = findRoomIdByStaffName(sender) || "p1_qltk";
+      } else {
+        // Ngược lại (VD: "em qua chị Diệu gửi hồ sơ") -> người gửi đứng dậy đi sang phòng người được nhắc!
+        walkerName = sender;
+        targetRoomId = findRoomIdByStaffName(mentionedStaff) || "p1_cafe";
+      }
+    } else {
+      targetRoomId = "p1_cafe";
+    }
+
+    office3d.triggerStaffSpeech(sender, clean, {
+      shouldWalk: true,
+      walkerName,
+      targetRoomId,
+      walkBubble: walkerName === sender ? clean : `${walkerName} đang qua ${sender}!`
+    });
+  }
+
   async function sendFloorChatPayload(rawText) {
     const ch = getCurrentFloorChannel();
     const sender = getMyChatName();
@@ -1777,6 +1892,7 @@
     });
     saveData(false);
     renderFloorChatWidget();
+    triggerChatVisualAndAction(sender, rawText);
   }
 
   function parseZaloBubbleContent(rawText) {
