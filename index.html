@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261226_02" />
+  <link rel="stylesheet" href="styles.css?v=20261226_03" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -591,11 +591,15 @@
           <input id="ds-fallback-input" type="file" webkitdirectory directory multiple style="display:none" />
         </div>
         <div class="ds-mode-group">
-          <select id="ds-mode" class="field-input" style="width:170px;height:34px;padding:4px 8px" title="Chọn cách xử lý file">
+          <select id="ds-scan-mode" class="field-input" style="width:195px;height:34px;padding:4px 8px" title="Chọn kiểu quét: giữ nguyên thư mục bản vẽ hay quét từng file lẻ">
+            <option value="smart" selected>📂 Gom Thư mục + Văn bản</option>
+            <option value="deep">📄 Quét sâu từng file lẻ</option>
+          </select>
+          <select id="ds-mode" class="field-input" style="width:162px;height:34px;padding:4px 8px" title="Chọn cách xử lý file/thư mục">
             <option value="copy" selected>📋 Sao chép (An toàn)</option>
             <option value="move">✂️ Di chuyển (Xóa gốc)</option>
           </select>
-          <button id="btn-ds-ai" class="icon-btn" style="height:34px" title="Dùng Gemini AI phân loại thông minh hơn các file khó nhận diện" disabled>🤖 AI phân loại</button>
+          <button id="btn-ds-ai" class="icon-btn" style="height:34px" title="Dùng Gemini AI phân loại thông minh hơn các mục khó nhận diện" disabled>🤖 AI phân loại</button>
           <button id="btn-ds-export-list" class="icon-btn" style="height:34px" title="Xuất bảng kiểm kê hồ sơ ra file Excel (.xls)" disabled>📥 Xuất Excel</button>
         </div>
       </div>
@@ -615,8 +619,8 @@
           <thead>
             <tr>
               <th style="width:32px;text-align:center"><input id="ds-check-all" type="checkbox" checked title="Chọn / Bỏ chọn tất cả" /></th>
-              <th>Tên file &amp; đường dẫn gốc</th>
-              <th style="width:82px">Dung lượng</th>
+              <th>Tên thư mục / văn bản &amp; đường dẫn gốc</th>
+              <th style="width:90px">Loại / Size</th>
               <th style="width:215px">Thư mục đích (tự động)</th>
               <th style="width:110px">Lý do</th>
             </tr>
@@ -761,9 +765,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261226_02"></script>
-  <script src="office3d.js?v=20261226_02"></script>
-  <script src="supabase_sync.js?v=20261226_02"></script>
-  <script src="app.js?v=20261226_02"></script>
+  <script src="data.js?v=20261226_03"></script>
+  <script src="office3d.js?v=20261226_03"></script>
+  <script src="supabase_sync.js?v=20261226_03"></script>
+  <script src="app.js?v=20261226_03"></script>
 </body>
 </html>

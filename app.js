@@ -2639,6 +2639,14 @@
 
     // Chạy sắp xếp
     document.getElementById("btn-ds-run").addEventListener("click", runDocSort);
+
+    // Đổi chế độ quét (Gom Thư mục + Văn bản <-> Quét sâu từng file) -> tự quét lại ngay nếu đã chọn thư mục
+    const scanModeSel = document.getElementById("ds-scan-mode");
+    if (scanModeSel) {
+      scanModeSel.addEventListener("change", () => {
+        if (dsState.srcHandle) loadFromDirectoryHandle(dsState.srcHandle);
+      });
+    }
   }
 
   function openDocSortModal(preferredRoomId) {
@@ -2668,6 +2676,42 @@
     document.getElementById("doc-sort-modal").classList.add("open");
   }
 
+  const DOC_TEXT_EXTS = new Set([".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".msg", ".eml", ".txt", ".rtf", ".csv", ".rar", ".zip", ".7z"]);
+  const DOC_DRAWING_EXTS = new Set([".dwg", ".dxf", ".dgn", ".rvt", ".rfa", ".rte", ".skp", ".ifc", ".nwd", ".nwc", ".nwf", ".3dm", ".max", ".fbx", ".edb", ".f2k", ".plt", ".ctb"]);
+
+  function getFileExt(name) {
+    const low = String(name || "").toLowerCase();
+    return low.includes(".") ? "." + low.split(".").pop() : "";
+  }
+
+  function classifyFolderName(folderName, relDir) {
+    // 1. Tín hiệu bộ môn trực tiếp trong tên thư mục
+    const sig = detectDisciplineSignal(folderName);
+    if (sig) return { folder: sig.folder, reason: sig.reason, confident: true };
+
+    const t = stripVN(folderName);
+    const padded = " " + t.replace(/[^a-z0-9]+/g, " ") + " ";
+    if (["ban cu", "bancu", "old", "supersede", "backup", "archive", "99_"].some((k) => t.includes(k)) || ["old", "nhap", "draft"].some((w) => padded.includes(" " + w + " "))) {
+      return { folder: "99_BanCu_Tam", reason: "Thư mục Bản cũ", confident: true };
+    }
+    if (["bim", "revit", "mo hinh", "model", "navisworks", "08_bim"].some((k) => t.includes(k))) {
+      return { folder: "08_BIM_Revit_MoHinh", reason: "Thư mục BIM/Revit", confident: true };
+    }
+    if (["du toan", "dutoan", "boq", "khoi luong", "hsmt", "hsdt", "dau thau", "06_dutoan"].some((k) => t.includes(k)) || ["qs", "dt"].some((w) => padded.includes(" " + w + " "))) {
+      return { folder: "06_DuToan_QS_DauThau", reason: "Thư mục Dự toán/QS", confident: true };
+    }
+    if (["phap ly", "phaply", "gpxd", "hop dong", "cong van", "bien ban", "van ban", "tham dinh", "tham tra", "quy hoach", "00_phaply"].some((k) => t.includes(k))) {
+      return { folder: "00_PhapLy", reason: "Thư mục Pháp lý", confident: true };
+    }
+    if (["thuyet minh", "bao cao", "rfi", "danh muc", "tien do", "07_thuyetminh"].some((k) => t.includes(k))) {
+      return { folder: "07_ThuyetMinh_BaoCao", reason: "Thư mục Thuyết minh", confident: true };
+    }
+
+    // Fallback kiểm tra thư mục cha nếu tên thư mục con chưa rõ
+    const parentCls = classifyDocFile(folderName, relDir);
+    return { folder: parentCls.folder, reason: parentCls.reason, confident: false };
+  }
+
   async function loadFromDirectoryHandle(dirHandle) {
     dsState.srcHandle = dirHandle;
     dsState.srcName = dirHandle.name;
@@ -2676,13 +2720,15 @@
     dsState.items = [];
     dsState.filterFolder = "ALL";
 
+    const scanMode = (document.getElementById("ds-scan-mode") && document.getElementById("ds-scan-mode").value) || "smart";
     const SKIP_FILES = new Set(["desktop.ini", "thumbs.db", ".ds_store"]);
     let idx = 0;
 
-    async function walk(handle, relDir) {
+    async function walkDeep(handle, relDir) {
       for await (const entry of handle.values()) {
         if (entry.kind === "directory") {
-          await walk(entry, relDir ? relDir + "/" + entry.name : entry.name);
+          if (relDir === "" && DOC_MASTER_IDS.has(entry.name)) continue;
+          await walkDeep(entry, relDir ? relDir + "/" + entry.name : entry.name);
         } else if (entry.kind === "file") {
           if (SKIP_FILES.has(entry.name.toLowerCase())) continue;
           let size = 0;
@@ -2692,32 +2738,142 @@
           } catch (_) {}
           const relPath = relDir ? relDir + "/" + entry.name : entry.name;
           const cls = classifyDocFile(entry.name, relDir);
-          // Kiểm tra file có đang nằm sẵn đúng thư mục chuẩn ngay cấp 1 không
-          const topDir = relDir.split("/")[0] || "";
-          const alreadySorted = relDir === cls.folder && DOC_MASTER_IDS.has(topDir);
           dsState.items.push({
             id: "f_" + (++idx),
+            kind: "file",
             name: entry.name,
             relPath,
             size,
             fileHandle: entry,
+            dirHandle: null,
             parentHandle: handle,
             fileObj: null,
             targetFolder: cls.folder,
-            reason: alreadySorted ? "Đã đúng thư mục" : cls.reason,
+            reason: cls.reason,
             isAI: false,
-            checked: !alreadySorted,
-            alreadySorted
+            checked: true,
+            alreadySorted: false
           });
         }
       }
     }
 
+    // Chế độ thông minh: chỉ gom theo TÊN THƯ MỤC gói hồ sơ (không bung từng file bản vẽ) + chỉ đọc phân loại các file VĂN BẢN lẻ!
+    async function walkSmart(handle, relDir, depth) {
+      const subDirs = [];
+      const files = [];
+      for await (const entry of handle.values()) {
+        if (entry.kind === "directory") {
+          if (relDir === "" && DOC_MASTER_IDS.has(entry.name)) continue;
+          subDirs.push(entry);
+        } else if (entry.kind === "file") {
+          if (SKIP_FILES.has(entry.name.toLowerCase())) continue;
+          files.push(entry);
+        }
+      }
+
+      // 1. Xử lý các thư mục con
+      for (const dirEntry of subDirs) {
+        const subRelPath = relDir ? relDir + "/" + dirEntry.name : dirEntry.name;
+        const folderCls = classifyFolderName(dirEntry.name, relDir);
+
+        if (folderCls.confident || depth >= 4) {
+          // Đã nhận diện rõ bộ môn/loại hồ sơ ở tên thư mục -> giữ nguyên cả thư mục, KHÔNG đi sâu vào bản vẽ!
+          dsState.items.push({
+            id: "d_" + (++idx),
+            kind: "directory",
+            name: dirEntry.name,
+            relPath: subRelPath,
+            size: 0,
+            fileHandle: null,
+            dirHandle: dirEntry,
+            parentHandle: handle,
+            fileObj: null,
+            targetFolder: folderCls.folder,
+            reason: folderCls.reason,
+            isAI: false,
+            checked: true,
+            alreadySorted: false
+          });
+          continue;
+        }
+
+        // Nhìn nhanh 1 cấp bên trong xem đây là thư mục vỏ bọc (chứa các thư mục bộ môn con) hay là thư mục chứa bản vẽ
+        let childSubDirCount = 0;
+        let childFileCount = 0;
+        let hasDrawings = false;
+        for await (const ch of dirEntry.values()) {
+          if (ch.kind === "directory") childSubDirCount++;
+          else if (ch.kind === "file") {
+            if (SKIP_FILES.has(ch.name.toLowerCase())) continue;
+            childFileCount++;
+            if (DOC_DRAWING_EXTS.has(getFileExt(ch.name))) hasDrawings = true;
+          }
+        }
+
+        if (hasDrawings || (childSubDirCount === 0 && childFileCount > 0)) {
+          // Thư mục lá hoặc thư mục chứa bản vẽ -> giữ nguyên cả thư mục!
+          dsState.items.push({
+            id: "d_" + (++idx),
+            kind: "directory",
+            name: dirEntry.name,
+            relPath: subRelPath,
+            size: 0,
+            fileHandle: null,
+            dirHandle: dirEntry,
+            parentHandle: handle,
+            fileObj: null,
+            targetFolder: folderCls.folder,
+            reason: hasDrawings ? "Thư mục bản vẽ" : folderCls.reason,
+            isAI: false,
+            checked: true,
+            alreadySorted: false
+          });
+        } else if (childSubDirCount > 0) {
+          // Thư mục vỏ bọc (VD: TKKT, 20260930-TSC-HUNI-DD) -> đi qua để tìm các thư mục bộ môn bên trong
+          await walkSmart(dirEntry, subRelPath, depth + 1);
+        }
+      }
+
+      // 2. Chỉ đọc & phân loại các file VĂN BẢN nằm ngoài thư mục bộ môn (bỏ qua file bản vẽ rời rạc)
+      for (const fileEntry of files) {
+        const ext = getFileExt(fileEntry.name);
+        if (!DOC_TEXT_EXTS.has(ext)) continue;
+        let size = 0;
+        try {
+          const f = await fileEntry.getFile();
+          size = f.size;
+        } catch (_) {}
+        const relPath = relDir ? relDir + "/" + fileEntry.name : fileEntry.name;
+        const cls = classifyDocFile(fileEntry.name, relDir);
+        dsState.items.push({
+          id: "f_" + (++idx),
+          kind: "file",
+          name: fileEntry.name,
+          relPath,
+          size,
+          fileHandle: fileEntry,
+          dirHandle: null,
+          parentHandle: handle,
+          fileObj: null,
+          targetFolder: cls.folder,
+          reason: cls.reason,
+          isAI: false,
+          checked: true,
+          alreadySorted: false
+        });
+      }
+    }
+
     showToast(`Đang quét thư mục "${dirHandle.name}"...`);
-    await walk(dirHandle, "");
+    if (scanMode === "deep") await walkDeep(dirHandle, "");
+    else await walkSmart(dirHandle, "", 0);
+
     autoDetectProjectFromFolder(dirHandle.name);
     renderDocSortUI();
-    showToast(`Đã quét ${dsState.items.length} file trong "${dirHandle.name}"!`);
+    const dirCnt = dsState.items.filter((i) => i.kind === "directory").length;
+    const fileCnt = dsState.items.length - dirCnt;
+    showToast(`Đã quét xong: ${dirCnt} thư mục gói hồ sơ & ${fileCnt} file văn bản!`);
   }
 
   function loadFromFallbackFileList(files) {
@@ -2798,8 +2954,13 @@
       return;
     }
 
+    const dirCount = dsState.items.filter((i) => i.kind === "directory").length;
+    const fileCount = total - dirCount;
     const totalSize = dsState.items.reduce((s, i) => s + (i.size || 0), 0);
-    srcLabel.innerHTML = `📂 Thư mục nguồn: <b>${escapeHTML(dsState.srcName)}</b> · <b>${total}</b> file (${formatBytes(totalSize)}) · Đã chọn sắp xếp: <b>${selectedCount}</b>`;
+    const countDesc = dirCount > 0
+      ? `<b>${dirCount}</b> thư mục · <b>${fileCount}</b> văn bản`
+      : `<b>${total}</b> file (${formatBytes(totalSize)})`;
+    srcLabel.innerHTML = `📂 Thư mục nguồn: <b>${escapeHTML(dsState.srcName)}</b> · ${countDesc} · Đã chọn: <b>${selectedCount}</b>`;
     dstLabel.textContent = dsState.dstHandle
       ? `→ Đích: ${dsState.dstName}`
       : dsState.srcHandle
@@ -2811,8 +2972,8 @@
     btnScript.style.display = "inline-flex";
     if (dsState.srcHandle) {
       btnRun.disabled = selectedCount === 0 || dsState.isRunning;
-      btnRun.textContent = `🚀 Bắt đầu sắp xếp (${selectedCount} file)`;
-      hintEl.textContent = "Ghi trực tiếp vào ổ đĩa qua trình duyệt · Tự động đổi tên (1), (2) nếu trùng file";
+      btnRun.textContent = `🚀 Bắt đầu sắp xếp (${selectedCount} mục)`;
+      hintEl.textContent = "Giữ nguyên cấu trúc thư mục bản vẽ · Chỉ tách văn bản lẻ · Tự động đổi tên nếu trùng";
     } else {
       btnRun.disabled = !document.getElementById("ds-create-task").checked || dsState.isRunning;
       btnRun.textContent = "📋 Ghi nhận vào Office 3D";
@@ -2862,10 +3023,10 @@
           <input type="checkbox" class="ds-row-cb" data-id="${it.id}" ${it.checked ? "checked" : ""} style="accent-color:var(--accent)" />
         </td>
         <td>
-          <div class="ds-file-name">${escapeHTML(it.name)}</div>
+          <div class="ds-file-name">${it.kind === "directory" ? "📁 " : "📄 "}${escapeHTML(it.name)}</div>
           <div class="ds-file-path">${escapeHTML(it.relPath)}</div>
         </td>
-        <td style="white-space:nowrap">${formatBytes(it.size)}</td>
+        <td style="white-space:nowrap">${it.kind === "directory" ? '<span style="color:var(--accent);font-weight:600">Thư mục</span>' : (it.size ? formatBytes(it.size) : "Văn bản")}</td>
         <td>
           <select class="field-input ds-row-sel" data-id="${it.id}" style="padding:4px 6px;font-size:11px">
             ${folderOptionsHtml(it.targetFolder)}
@@ -2940,7 +3101,7 @@
         const batch = dsState.items.slice(start, start + BATCH_SIZE);
         btnAI.textContent = `🤖 AI (${Math.min(start + BATCH_SIZE, dsState.items.length)}/${dsState.items.length})...`;
 
-        const listPayload = batch.map((i) => ({ id: i.id, name: i.name, path: i.relPath }));
+        const listPayload = batch.map((i) => ({ id: i.id, type: i.kind === "directory" ? "folder" : "document", name: i.name, path: i.relPath }));
         const promptText =
           `Bạn là Trưởng phòng Quản lý Thiết kế xây dựng (QLTK) nhiều kinh nghiệm.\n` +
           `Hãy phân loại từng file hồ sơ sau vào ĐÚNG 1 trong các thư mục chuẩn:\n${folderDesc}\n\n` +
@@ -3037,6 +3198,22 @@
     }
   }
 
+  async function copyDirectoryRecursive(srcDir, dstParent, targetName) {
+    const targetDir = await dstParent.getDirectoryHandle(targetName, { create: true });
+    for await (const entry of srcDir.values()) {
+      if (entry.kind === "directory") {
+        await copyDirectoryRecursive(entry, targetDir, entry.name);
+      } else if (entry.kind === "file") {
+        const finalName = await getUniqueFileName(targetDir, entry.name);
+        const destFileHandle = await targetDir.getFileHandle(finalName, { create: true });
+        const srcFile = await entry.getFile();
+        const writable = await destFileHandle.createWritable();
+        await writable.write(srcFile);
+        await writable.close();
+      }
+    }
+  }
+
   async function runDocSort() {
     const selected = dsState.items.filter((i) => i.checked);
     const createTask = document.getElementById("ds-create-task").checked;
@@ -3055,7 +3232,7 @@
     const targetRoot = dsState.dstHandle || dsState.srcHandle;
 
     if (mode === "move") {
-      if (!confirm(`Bạn chọn DI CHUYỂN ${selected.length} file sang các thư mục chuẩn và xóa ở vị trí cũ. Tiếp tục?`)) {
+      if (!confirm(`Bạn chọn DI CHUYỂN ${selected.length} mục (thư mục/văn bản) sang các thư mục chuẩn và xóa ở vị trí cũ. Tiếp tục?`)) {
         return;
       }
     }
@@ -3072,7 +3249,7 @@
       if (mode === "move" && dsState.srcHandle !== targetRoot && dsState.srcHandle.requestPermission) {
         const permSrc = await dsState.srcHandle.requestPermission({ mode: "readwrite" });
         if (permSrc !== "granted") {
-          showToast("Chưa được cấp quyền xóa file gốc ở chế độ Di chuyển!");
+          showToast("Chưa được cấp quyền xóa bản gốc ở chế độ Di chuyển!");
           return;
         }
       }
@@ -3097,25 +3274,35 @@
       const it = selected[i];
       const pct = Math.round(((i + 1) / selected.length) * 100);
       progFill.style.width = pct + "%";
-      progText.textContent = `(${i + 1}/${selected.length}) Đang ${mode === "move" ? "di chuyển" : "sao chép"}: ${it.name} → ${it.targetFolder}/`;
+      progText.textContent = `(${i + 1}/${selected.length}) Đang ${mode === "move" ? "di chuyển" : "sao chép"} ${it.kind === "directory" ? "thư mục" : "văn bản"}: ${it.name} → ${it.targetFolder}/`;
 
       try {
         if (!dirCache[it.targetFolder]) {
           dirCache[it.targetFolder] = await targetRoot.getDirectoryHandle(it.targetFolder, { create: true });
         }
         const destDir = dirCache[it.targetFolder];
-        const finalName = await getUniqueFileName(destDir, it.name);
-        const destFileHandle = await destDir.getFileHandle(finalName, { create: true });
-        const srcFile = await it.fileHandle.getFile();
 
-        const writable = await destFileHandle.createWritable();
-        await writable.write(srcFile);
-        await writable.close();
+        if (it.kind === "directory" && it.dirHandle) {
+          await copyDirectoryRecursive(it.dirHandle, destDir, it.name);
+          if (mode === "move" && it.parentHandle && it.parentHandle.removeEntry) {
+            try {
+              await it.parentHandle.removeEntry(it.name, { recursive: true });
+            } catch (_) {}
+          }
+        } else {
+          const finalName = await getUniqueFileName(destDir, it.name);
+          const destFileHandle = await destDir.getFileHandle(finalName, { create: true });
+          const srcFile = await it.fileHandle.getFile();
 
-        if (mode === "move" && it.parentHandle && it.parentHandle.removeEntry) {
-          try {
-            await it.parentHandle.removeEntry(it.name);
-          } catch (_) {}
+          const writable = await destFileHandle.createWritable();
+          await writable.write(srcFile);
+          await writable.close();
+
+          if (mode === "move" && it.parentHandle && it.parentHandle.removeEntry) {
+            try {
+              await it.parentHandle.removeEntry(it.name);
+            } catch (_) {}
+          }
         }
 
         it.alreadySorted = true;
@@ -3124,19 +3311,19 @@
         okCount++;
       } catch (err) {
         console.error("Sort error:", it.name, err);
-        it.reason = "Lỗi ghi file";
+        it.reason = "Lỗi ghi";
         errCount++;
       }
     }
 
     dsState.isRunning = false;
-    progText.textContent = `✅ Hoàn tất! Thành công ${okCount}/${selected.length} file${errCount ? ` · Lỗi: ${errCount}` : ""}.`;
+    progText.textContent = `✅ Hoàn tất! Thành công ${okCount}/${selected.length} mục${errCount ? ` · Lỗi: ${errCount}` : ""}.`;
     renderDocSortUI();
 
     if (createTask && okCount > 0) {
       createDocSortOfficeTask(selected);
     }
-    showToast(`✅ Đã sắp xếp xong ${okCount} file vào cây thư mục chuẩn!`);
+    showToast(`✅ Đã sắp xếp xong ${okCount} mục vào cây thư mục chuẩn!`);
   }
 
   function createDocSortOfficeTask(items) {
@@ -3235,9 +3422,10 @@
     selected.forEach((it) => {
       const safeRel = it.relPath.replace(/\//g, "\\").replace(/'/g, "''");
       const safeDst = it.targetFolder.replace(/'/g, "''");
+      const recFlag = (mode === "copy" && it.kind === "directory") ? " -Recurse" : "";
       lines.push(`$src = Join-Path $root '${safeRel}'`);
       lines.push(`$dstDir = Join-Path $root '${safeDst}'`);
-      lines.push(`if (Test-Path -LiteralPath $src) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null; ${cmd} -LiteralPath $src -Destination $dstDir -Force }`);
+      lines.push(`if (Test-Path -LiteralPath $src) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null; ${cmd} -LiteralPath $src -Destination $dstDir${recFlag} -Force }`);
     });
     lines.push('Write-Host "Hoan tat sap xep ho so!" -ForegroundColor Green');
     lines.push("Pause");
