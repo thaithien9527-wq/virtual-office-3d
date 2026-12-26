@@ -2503,9 +2503,10 @@
       return { disc: "05_NoiThat_CanhQuan", reason: "Nội thất / CQ" };
     }
     if (
-      hasAny(["kien truc", "kientruc", "mat bang", "mat dung", "mat cat", "phoi canh", "arch", "floor plan", "elevation", "section", "thang bo", "ve sinh"]) ||
+      hasAny(["kien truc", "kientruc", "mat bang", "mat dung", "mat cat", "phoi canh", "facade", "arch", "floor plan", "elevation", "section", "thang bo", "ve sinh"]) ||
       hasWord(["kt", "ar", "arc", "mb", "md", "mc"]) ||
-      hasCode(/(^|[\-_\/\s])(dd[\-_]a|sd[\-_]a|cd[\-_]a|arc)([\-_\/\s.]|$)/)
+      hasCode(/(^|[\-_\/\s])(dd[\-_]a|sd[\-_]a|cd[\-_]a|arc)([\-_\/\s.]|$)/) ||
+      hasCode(/[\-_]a[\-_]/)
     ) {
       return { disc: "01_KienTruc", reason: "Bộ môn Kiến trúc" };
     }
@@ -3256,8 +3257,16 @@
       const rawItems = data.items || [];
       autoDetectBatchMeta(dsState.srcName, rawItems.map((r) => r.relPath));
 
-      dsState.items = rawItems
-        .filter((r) => r.kind === "directory" || scanMode === "deep" || DOC_TEXT_EXTS.has(getFileExt(r.name)))
+      const hasSubDirs = rawItems.some((r) => r.kind === "directory");
+      const filteredRaw = rawItems.filter((r) => {
+        if (r.kind === "directory" || scanMode === "deep") return true;
+        if (DOC_TEXT_EXTS.has(getFileExt(r.name))) return true;
+        // Nếu thư mục link Drive không có thư mục con (chứa thẳng các file .ifc/.rvt/.dwg/bản vẽ ở cấp gốc) -> giữ nguyên để phân loại theo bộ môn!
+        if (!hasSubDirs) return true;
+        return false;
+      });
+
+      dsState.items = (filteredRaw.length ? filteredRaw : rawItems)
         .map((r, idx) => {
           const relDir = r.relPath.includes("/") ? r.relPath.slice(0, r.relPath.lastIndexOf("/")) : "";
           const cls = classifyCDEEntry(r.name, relDir, r.kind === "directory");
