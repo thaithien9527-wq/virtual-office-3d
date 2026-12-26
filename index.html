@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Virtual Office 3D · Quản lý Thiết kế & Điều hành 2 Dự án</title>
-  <link rel="stylesheet" href="styles.css?v=20261225_22" />
+  <link rel="stylesheet" href="styles.css?v=20261226_01" />
 </head>
 <body>
   <!-- 3D Isometric Viewport -->
@@ -42,6 +42,7 @@
       </div>
       <div class="tool-group">
         <button id="btn-zalo" class="icon-btn" title="Nhập nhanh đầu việc từ tin nhắn hoặc chụp cửa sổ Zalo">✨ Zalo</button>
+        <button id="btn-doc-sort" class="icon-btn" title="Nhận thư mục hồ sơ & tự động phân loại, sắp xếp file vào cây thư mục chuẩn">📁 Nhận hồ sơ</button>
         <button id="btn-summary" class="icon-btn" title="Bảng tổng hợp toàn công ty & Xuất Báo cáo Excel">📊 Báo cáo</button>
         <button id="btn-cafe" class="icon-btn sq" title="Góc Cà phê · Order nước, Chia tiền & Chat vui">☕</button>
         <span class="tool-sep"></span>
@@ -102,7 +103,10 @@
 
       <!-- Add New QLTK Task -->
       <div class="add-task-box">
-        <div class="section-label" style="margin-bottom:2px">Thêm đầu việc / RFI mới</div>
+        <div class="section-label" style="margin-bottom:2px">
+          <span>Thêm đầu việc / RFI mới</span>
+          <button id="btn-drawer-doc-sort" class="icon-btn" style="height:24px;padding:0 8px;font-size:10.5px" title="Nhận thư mục hồ sơ & tự sắp xếp file cho phòng này">📁 Nhận thư mục hồ sơ</button>
+        </div>
         <input id="new-task-title" class="field-input" type="text" placeholder="VD: RFI-021 Chốt cao độ trần sảnh tháp A..." />
 
         <div class="add-grid-2">
@@ -568,6 +572,104 @@
     </div>
   </div>
 
+  <!-- Modal Nhận & Tự động Sắp xếp Thư mục Hồ sơ -->
+  <div id="doc-sort-modal" class="modal-backdrop">
+    <div class="modal-card wide" style="width:940px;max-height:90vh;display:flex;flex-direction:column">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:8px">
+        <h3 style="margin:0">📁 Nhận &amp; Tự động Sắp xếp Thư mục Hồ sơ</h3>
+        <button id="btn-close-doc-sort" class="close-btn">&times;</button>
+      </div>
+      <p style="margin-bottom:10px">
+        Chọn thư mục hồ sơ vừa nhận từ TVTK / đối tác: hệ thống sẽ quét toàn bộ file, tự động phân loại vào cây thư mục chuẩn (<code>00_PhapLy</code> → <code>99_BanCu_Tam</code>) và tạo đầu việc kiểm kê trong Office 3D.
+      </p>
+
+      <!-- Thanh chọn thư mục & cấu hình chế độ -->
+      <div class="ds-toolbar">
+        <div class="ds-pick-group">
+          <button id="btn-ds-pick-src" class="btn-primary" style="height:34px">📂 Chọn thư mục hồ sơ</button>
+          <button id="btn-ds-pick-dst" class="icon-btn" style="height:34px" title="Tùy chọn: xuất sang một thư mục Master khác (mặc định sắp xếp ngay trong thư mục gốc)">📁 Thư mục đích (tùy chọn)</button>
+          <input id="ds-fallback-input" type="file" webkitdirectory directory multiple style="display:none" />
+        </div>
+        <div class="ds-mode-group">
+          <select id="ds-mode" class="field-input" style="width:170px;height:34px;padding:4px 8px" title="Chọn cách xử lý file">
+            <option value="copy" selected>📋 Sao chép (An toàn)</option>
+            <option value="move">✂️ Di chuyển (Xóa gốc)</option>
+          </select>
+          <button id="btn-ds-ai" class="icon-btn" style="height:34px" title="Dùng Gemini AI phân loại thông minh hơn các file khó nhận diện" disabled>🤖 AI phân loại</button>
+          <button id="btn-ds-export-list" class="icon-btn" style="height:34px" title="Xuất bảng kiểm kê hồ sơ ra file Excel (.xls)" disabled>📥 Xuất Excel</button>
+        </div>
+      </div>
+
+      <!-- Thông tin thư mục đã chọn & tóm tắt -->
+      <div id="ds-folder-info" class="ds-folder-info">
+        <span id="ds-src-label">Chưa chọn thư mục nào. Bấm <b>📂 Chọn thư mục hồ sơ</b> (hoặc kéo thả thư mục vào bảng bên dưới).</span>
+        <span id="ds-dst-label" style="color:var(--accent);font-weight:600"></span>
+      </div>
+
+      <!-- Thống kê nhanh theo thư mục chuẩn -->
+      <div id="ds-chips" class="ds-chips"></div>
+
+      <!-- Bảng xem trước phân loại file -->
+      <div id="ds-dropzone" class="summary-table-wrap ds-table-wrap">
+        <table class="summary-table">
+          <thead>
+            <tr>
+              <th style="width:32px;text-align:center"><input id="ds-check-all" type="checkbox" checked title="Chọn / Bỏ chọn tất cả" /></th>
+              <th>Tên file &amp; đường dẫn gốc</th>
+              <th style="width:82px">Dung lượng</th>
+              <th style="width:215px">Thư mục đích (tự động)</th>
+              <th style="width:110px">Lý do</th>
+            </tr>
+          </thead>
+          <tbody id="ds-tbody">
+            <tr>
+              <td colspan="5" style="text-align:center;padding:34px 16px;color:var(--text-muted)">
+                📂 Bấm <b>Chọn thư mục hồ sơ</b> ở trên (khuyên dùng Chrome/Edge để sắp xếp trực tiếp vào ổ đĩa) hoặc kéo thả thư mục vào đây.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Tùy chọn ghi nhận đầu việc vào Office 3D -->
+      <div class="ds-office-box">
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:700;cursor:pointer;margin-bottom:6px">
+          <input id="ds-create-task" type="checkbox" checked style="accent-color:var(--accent)" />
+          Tự động ghi nhận đầu việc kiểm kê hồ sơ vào Văn phòng 3D
+        </label>
+        <div class="ds-office-grid">
+          <select id="ds-room" class="field-input"></select>
+          <select id="ds-project" class="field-input"></select>
+          <select id="ds-stage" class="field-input">
+            <option value="TKCS">Giai đoạn: TKCS</option>
+            <option value="TKKT" selected>Giai đoạn: TKKT</option>
+            <option value="BVTC">Giai đoạn: BVTC</option>
+            <option value="Shopdrawing">Shopdrawing</option>
+            <option value="Khác">Khác</option>
+          </select>
+          <input id="ds-drive" class="field-input" type="url" placeholder="Link Google Drive (tùy chọn)" />
+        </div>
+      </div>
+
+      <!-- Thanh tiến độ & Nút thực thi -->
+      <div id="ds-progress-wrap" class="ds-progress-wrap" style="display:none">
+        <div class="ds-progress-bar"><div id="ds-progress-fill" class="ds-progress-fill"></div></div>
+        <div id="ds-progress-text" class="ds-progress-text">Đang xử lý...</div>
+      </div>
+
+      <div class="modal-actions" style="justify-content:space-between;flex-wrap:wrap;margin-top:10px">
+        <div id="ds-status-hint" style="font-size:11.5px;color:var(--text-muted)">
+          Hỗ trợ sắp xếp trực tiếp trên Chrome / Edge · Tự động giữ an toàn khi trùng tên file
+        </div>
+        <div style="display:flex;gap:8px">
+          <button id="btn-ds-download-script" class="icon-btn" style="height:34px;display:none" title="Tải script PowerShell (.ps1) tự sắp xếp file nếu trình duyệt không cho ghi trực tiếp">📜 Tải script sắp xếp (.ps1)</button>
+          <button id="btn-ds-cancel" class="icon-btn" style="height:34px">Đóng</button>
+          <button id="btn-ds-run" class="btn-primary" style="height:34px" disabled>🚀 Bắt đầu sắp xếp</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Data, Naming & API Sync Modal -->
   <div id="sync-modal" class="modal-backdrop">
     <div class="modal-card">
@@ -659,9 +761,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="lib/three.min.js"></script>
   <script src="lib/OrbitControls.js"></script>
-  <script src="data.js?v=20261225_22"></script>
-  <script src="office3d.js?v=20261225_22"></script>
-  <script src="supabase_sync.js?v=20261225_22"></script>
-  <script src="app.js?v=20261225_22"></script>
+  <script src="data.js?v=20261226_01"></script>
+  <script src="office3d.js?v=20261226_01"></script>
+  <script src="supabase_sync.js?v=20261226_01"></script>
+  <script src="app.js?v=20261226_01"></script>
 </body>
 </html>

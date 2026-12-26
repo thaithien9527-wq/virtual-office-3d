@@ -1096,6 +1096,9 @@
       showToast(`Đã thêm việc vào phòng ${room.shortName || room.name}!`);
     });
 
+    // Modal Nhận & Tự động Sắp xếp Thư mục Hồ sơ
+    initDocSortFeature();
+
     // Modal Bảng Tổng hợp & Xuất Excel
     const summaryModal = document.getElementById("summary-modal");
     document.getElementById("btn-summary").addEventListener("click", () => {
@@ -2296,5 +2299,915 @@
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  // =========================================================================
+  // TÍNH NĂNG NHẬN THƯ MỤC & TỰ ĐỘNG PHÂN LOẠI, SẮP XẾP HỒ SƠ (MASTER TREE)
+  // =========================================================================
+  const DOC_MASTER_FOLDERS = [
+    { id: "00_PhapLy", label: "00_PhapLy · Pháp lý & Hợp đồng" },
+    { id: "01_KienTruc", label: "01_KienTruc · Kiến trúc (KT/ARC)" },
+    { id: "02_KetCau", label: "02_KetCau · Kết cấu (KC/STR)" },
+    { id: "03_MEP", label: "03_MEP · Cơ điện (Điện/Nước/HVAC)" },
+    { id: "04_PCCC", label: "04_PCCC · Phòng cháy chữa cháy" },
+    { id: "05_NoiThat_CanhQuan", label: "05_NoiThat_CanhQuan · Nội thất & Cảnh quan" },
+    { id: "06_DuToan_QS_DauThau", label: "06_DuToan_QS_DauThau · Dự toán / BOQ / Đấu thầu" },
+    { id: "07_ThuyetMinh_BaoCao", label: "07_ThuyetMinh_BaoCao · Thuyết minh / BC / RFI" },
+    { id: "08_BIM_Revit_MoHinh", label: "08_BIM_Revit_MoHinh · Mô hình BIM / Revit" },
+    { id: "99_BanCu_Tam", label: "99_BanCu_Tam · Bản cũ / Backup / Nháp" },
+    { id: "98_Khac_ChuaPhanLoai", label: "98_Khac_ChuaPhanLoai · Khác / Chưa phân loại" }
+  ];
+  const DOC_MASTER_IDS = new Set(DOC_MASTER_FOLDERS.map((f) => f.id));
+
+  let dsState = {
+    srcHandle: null,
+    dstHandle: null,
+    srcName: "",
+    dstName: "",
+    items: [], // { id, name, relPath, size, fileHandle, parentHandle, fileObj, targetFolder, reason, isAI, checked, alreadySorted }
+    filterFolder: "ALL",
+    isRunning: false
+  };
+
+  function stripVN(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase();
+  }
+
+  function formatBytes(bytes) {
+    if (!bytes || bytes < 0) return "0 B";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    if (bytes < 1024 * 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+    return (bytes / (1024 * 1024 * 1024)).toFixed(2) + " GB";
+  }
+
+  function classifyDocFile(name, relPath) {
+    const full = stripVN((relPath ? relPath + " / " : "") + name);
+    const fname = stripVN(name);
+    const ext = (fname.includes(".") ? "." + fname.split(".").pop() : "").toLowerCase();
+    const padded = " " + full.replace(/[^a-z0-9]+/g, " ") + " ";
+
+    const hasAny = (arr) => arr.some((k) => full.includes(k));
+    const hasWord = (arr) => arr.some((w) => padded.includes(" " + w + " "));
+
+    // 1. Bản cũ / Backup / File tạm
+    if (
+      [".bak", ".sv$", ".tmp", ".log"].includes(ext) ||
+      fname.startsWith("~$") ||
+      hasAny(["ban cu", "bancu", "supersede", "backup", "archive", "99_"]) ||
+      hasWord(["old", "cu", "nhap", "draft", "bak"])
+    ) {
+      return { folder: "99_BanCu_Tam", reason: "Bản cũ / Backup" };
+    }
+
+    // 2. PCCC (ưu tiên trước MEP và Pháp lý vì hồ sơ PCCC hay có chữ "thẩm duyệt" hoặc "bản vẽ")
+    if (
+      hasAny(["pccc", "phong chay", "chua chay", "bao chay", "sprinkler", "tang ap", "hut khoi", "fire fighting", "fire protection", "04_pccc"]) ||
+      hasWord(["fp", "ff", "fa"])
+    ) {
+      return { folder: "04_PCCC", reason: "Từ khóa PCCC" };
+    }
+
+    // 3. Mô hình BIM / Revit / Navisworks / IFC
+    if ([".rvt", ".rfa", ".rte", ".nwd", ".nwc", ".nwf", ".ifc"].includes(ext)) {
+      return { folder: "08_BIM_Revit_MoHinh", reason: `Đuôi file ${ext}` };
+    }
+
+    // 4. Pháp lý / Hợp đồng / Công văn / Biên bản
+    if (
+      hasAny([
+        "phap ly", "phaply", "gpxd", "giay phep", "hop dong", "phu luc", "quyet dinh",
+        "cong van", "bien ban", "van ban", "to trinh", "phe duyet", "tham dinh",
+        "tham tra", "chung chi", "quy hoach", "1/500", "1_500", "chinh quyen", "so xd", "sxd", "00_phaply"
+      ]) ||
+      hasWord(["hd", "qd", "cv", "bb", "vb", "pl"])
+    ) {
+      return { folder: "00_PhapLy", reason: "Từ khóa Pháp lý" };
+    }
+
+    // 5. Dự toán / QS / BOQ / Đấu thầu
+    if (
+      [".g8", ".eta", ".f1"].includes(ext) ||
+      hasAny([
+        "du toan", "dutoan", "boq", "khoi luong", "bkl", "hsmt", "hsdt", "dau thau",
+        "moi thau", "don gia", "chao gia", "thanh toan", "quyet toan", "gia goi thau", "06_dutoan"
+      ]) ||
+      hasWord(["qs", "dt"])
+    ) {
+      return { folder: "06_DuToan_QS_DauThau", reason: "Dự toán / QS" };
+    }
+
+    // 6. Nội thất & Cảnh quan
+    if (
+      hasAny([
+        "noi that", "noithat", "canh quan", "canhquan", "san vuon", "interior",
+        "landscape", "ha tang", "cay xanh", "ngoai that", "05_noithat"
+      ]) ||
+      hasWord(["nt", "id", "cq", "la"])
+    ) {
+      return { folder: "05_NoiThat_CanhQuan", reason: "Nội thất / CQ" };
+    }
+
+    // 7. Cơ điện MEP
+    if (
+      hasAny([
+        "mep", "co dien", "codien", "cap thoat nuoc", "cap nuoc", "thoat nuoc",
+        "dhkk", "dieu hoa", "thong gio", "hvac", "dien nhe", "chong set",
+        "chieu sang", "plumbing", "electrical", "mechanical", "tram bien ap", "may phat", "03_mep"
+      ]) ||
+      hasWord(["me", "el", "ee", "ws", "pl", "ac", "hv", "elv", "bms", "mv", "lv"])
+    ) {
+      return { folder: "03_MEP", reason: "Từ khóa MEP" };
+    }
+
+    // 8. Kết cấu
+    if (
+      [".edb", ".f2k", ".$et", ".sdb"].includes(ext) ||
+      hasAny([
+        "ket cau", "ketcau", "etabs", "safe", "sap2000", "plaxis", "geo5",
+        "tuong vay", "coc khoan", "ep coc", "struct", "thep san", "dam san", "02_ketcau"
+      ]) ||
+      hasWord(["kc", "st", "str", "mong", "coc", "dam", "cot", "vach"])
+    ) {
+      return { folder: "02_KetCau", reason: "Từ khóa Kết cấu" };
+    }
+
+    // 9. Kiến trúc
+    if (
+      [".skp", ".3dm", ".max", ".fbx", ".ls10", ".ls11", ".ls12"].includes(ext) ||
+      hasAny([
+        "kien truc", "kientruc", "mat bang", "mat dung", "mat cat", "phoi canh",
+        "arch", "floor plan", "elevation", "section", "thang bo", "ve sinh", "01_kientruc"
+      ]) ||
+      hasWord(["kt", "ar", "arc", "mb", "md", "mc"])
+    ) {
+      return { folder: "01_KienTruc", reason: "Từ khóa Kiến trúc" };
+    }
+
+    // 10. Thuyết minh / Báo cáo / RFI / Danh mục
+    if (
+      [".pptx", ".ppt", ".mpp"].includes(ext) ||
+      hasAny([
+        "thuyet minh", "bao cao", "rfi", "danh muc", "kiem ke", "tien do",
+        "schedule", "submittal", "transmittal", "trinh duyet", "minutes", "mom", "07_thuyetminh"
+      ]) ||
+      hasWord(["tm", "bc", "dm"])
+    ) {
+      return { folder: "07_ThuyetMinh_BaoCao", reason: "Thuyết minh / BC" };
+    }
+
+    // 11. Fallback theo đuôi file phổ biến
+    if ([".xlsx", ".xls", ".csv"].includes(ext)) {
+      return { folder: "06_DuToan_QS_DauThau", reason: `Bảng tính ${ext}` };
+    }
+    if ([".docx", ".doc"].includes(ext)) {
+      return { folder: "07_ThuyetMinh_BaoCao", reason: `Văn bản ${ext}` };
+    }
+
+    return { folder: "98_Khac_ChuaPhanLoai", reason: "Chưa rõ bộ môn" };
+  }
+
+  function initDocSortFeature() {
+    const modal = document.getElementById("doc-sort-modal");
+    if (!modal) return;
+
+    const closeModal = () => {
+      if (dsState.isRunning) return;
+      modal.classList.remove("open");
+    };
+
+    document.getElementById("btn-doc-sort").addEventListener("click", () => openDocSortModal(null));
+    const drawerBtn = document.getElementById("btn-drawer-doc-sort");
+    if (drawerBtn) {
+      drawerBtn.addEventListener("click", () => {
+        openDocSortModal(currentRoomRef ? currentRoomRef.room.id : null);
+      });
+    }
+    document.getElementById("btn-close-doc-sort").addEventListener("click", closeModal);
+    document.getElementById("btn-ds-cancel").addEventListener("click", closeModal);
+    modal.addEventListener("click", (e) => {
+      if (e.target === modal) closeModal();
+    });
+
+    // Chọn thư mục nguồn
+    const fallbackInp = document.getElementById("ds-fallback-input");
+    document.getElementById("btn-ds-pick-src").addEventListener("click", async () => {
+      if (window.showDirectoryPicker) {
+        try {
+          const dirHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+          await loadFromDirectoryHandle(dirHandle);
+        } catch (err) {
+          if (err && err.name !== "AbortError") {
+            showToast("Không mở được thư mục: " + err.message);
+          }
+        }
+      } else {
+        fallbackInp.click();
+      }
+    });
+
+    fallbackInp.addEventListener("change", (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length) loadFromFallbackFileList(files);
+      fallbackInp.value = "";
+    });
+
+    // Chọn thư mục đích riêng (tùy chọn)
+    document.getElementById("btn-ds-pick-dst").addEventListener("click", async () => {
+      if (!window.showDirectoryPicker) {
+        showToast("Trình duyệt chưa hỗ trợ chọn thư mục đích trực tiếp. Hãy dùng Chrome/Edge hoặc tải script .ps1!");
+        return;
+      }
+      try {
+        const dstHandle = await window.showDirectoryPicker({ mode: "readwrite" });
+        dsState.dstHandle = dstHandle;
+        dsState.dstName = dstHandle.name;
+        // Khi có thư mục đích riêng -> các file đều cần được sao chép/di chuyển sang
+        dsState.items.forEach((it) => {
+          it.alreadySorted = false;
+          it.checked = true;
+        });
+        renderDocSortUI();
+        showToast(`Đã chọn thư mục đích: ${dstHandle.name}`);
+      } catch (err) {
+        if (err && err.name !== "AbortError") {
+          showToast("Không mở được thư mục đích: " + err.message);
+        }
+      }
+    });
+
+    // Kéo thả thư mục vào bảng xem trước
+    const dropzone = document.getElementById("ds-dropzone");
+    dropzone.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      dropzone.classList.add("drag-over");
+    });
+    dropzone.addEventListener("dragleave", () => dropzone.classList.remove("drag-over"));
+    dropzone.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropzone.classList.remove("drag-over");
+      const items = Array.from((e.dataTransfer && e.dataTransfer.items) || []);
+      if (!items.length) return;
+
+      // Ưu tiên File System Access API (Chrome/Edge) để có quyền ghi trực tiếp!
+      if (items[0].getAsFileSystemHandle) {
+        try {
+          const handle = await items[0].getAsFileSystemHandle();
+          if (handle && handle.kind === "directory") {
+            await loadFromDirectoryHandle(handle);
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // Fallback đọc cây thư mục qua webkitGetAsEntry
+      const collected = [];
+      async function traverseEntry(entry, prefix) {
+        if (!entry) return;
+        if (entry.isFile) {
+          await new Promise((res) => {
+            entry.file((f) => {
+              collected.push({ file: f, relPath: prefix ? prefix + "/" + f.name : f.name });
+              res();
+            }, () => res());
+          });
+        } else if (entry.isDirectory) {
+          const reader = entry.createReader();
+          const readBatch = () =>
+            new Promise((res) => {
+              reader.readEntries((entries) => res(entries || []), () => res([]));
+            });
+          let batch = await readBatch();
+          while (batch.length) {
+            for (const ent of batch) {
+              await traverseEntry(ent, prefix ? prefix + "/" + entry.name : entry.name);
+            }
+            batch = await readBatch();
+          }
+        }
+      }
+      for (const it of items) {
+        const entry = it.webkitGetAsEntry && it.webkitGetAsEntry();
+        if (entry) await traverseEntry(entry, "");
+      }
+      if (collected.length) {
+        loadFromCollectedFiles(collected, collected[0].relPath.split("/")[0] || "ThuMuc_KeoTha");
+      } else {
+        showToast("Hãy kéo thả cả 1 thư mục hồ sơ vào khung nhé!");
+      }
+    });
+
+    // Check all
+    document.getElementById("ds-check-all").addEventListener("change", (e) => {
+      const val = e.target.checked;
+      getFilteredDocItems().forEach((it) => {
+        it.checked = val;
+      });
+      renderDocSortUI();
+    });
+
+    // AI phân loại lại
+    document.getElementById("btn-ds-ai").addEventListener("click", classifyDocFilesWithAI);
+
+    // Xuất Excel danh mục hồ sơ
+    document.getElementById("btn-ds-export-list").addEventListener("click", exportDocSortExcel);
+
+    // Tải script PowerShell sắp xếp (cho trình duyệt fallback)
+    document.getElementById("btn-ds-download-script").addEventListener("click", downloadDocSortScript);
+
+    // Chạy sắp xếp
+    document.getElementById("btn-ds-run").addEventListener("click", runDocSort);
+  }
+
+  function openDocSortModal(preferredRoomId) {
+    // Nạp danh sách phòng & dự án
+    const roomSel = document.getElementById("ds-room");
+    const roomOpts = [];
+    officeData.floors.forEach((f) => {
+      f.rooms.forEach((r) => {
+        roomOpts.push(`<option value="${escapeHTML(r.id)}">${escapeHTML(f.shortName)} · ${escapeHTML(r.shortName || r.name)}</option>`);
+      });
+    });
+    roomSel.innerHTML = roomOpts.join("");
+    if (preferredRoomId && office3d.roomEntries[preferredRoomId]) {
+      roomSel.value = preferredRoomId;
+    } else if (office3d.roomEntries["p1_qltk"]) {
+      roomSel.value = "p1_qltk";
+    }
+
+    const projSel = document.getElementById("ds-project");
+    projSel.innerHTML = (officeData.projects || [])
+      .map((p) => `<option value="${escapeHTML(p.id)}">${escapeHTML(p.name)}</option>`)
+      .join("");
+    if (activeProjectFilter !== "ALL") projSel.value = activeProjectFilter;
+
+    document.getElementById("ds-progress-wrap").style.display = "none";
+    renderDocSortUI();
+    document.getElementById("doc-sort-modal").classList.add("open");
+  }
+
+  async function loadFromDirectoryHandle(dirHandle) {
+    dsState.srcHandle = dirHandle;
+    dsState.srcName = dirHandle.name;
+    dsState.dstHandle = null;
+    dsState.dstName = "";
+    dsState.items = [];
+    dsState.filterFolder = "ALL";
+
+    const SKIP_FILES = new Set(["desktop.ini", "thumbs.db", ".ds_store"]);
+    let idx = 0;
+
+    async function walk(handle, relDir) {
+      for await (const entry of handle.values()) {
+        if (entry.kind === "directory") {
+          await walk(entry, relDir ? relDir + "/" + entry.name : entry.name);
+        } else if (entry.kind === "file") {
+          if (SKIP_FILES.has(entry.name.toLowerCase())) continue;
+          let size = 0;
+          try {
+            const f = await entry.getFile();
+            size = f.size;
+          } catch (_) {}
+          const relPath = relDir ? relDir + "/" + entry.name : entry.name;
+          const cls = classifyDocFile(entry.name, relDir);
+          // Kiểm tra file có đang nằm sẵn đúng thư mục chuẩn ngay cấp 1 không
+          const topDir = relDir.split("/")[0] || "";
+          const alreadySorted = relDir === cls.folder && DOC_MASTER_IDS.has(topDir);
+          dsState.items.push({
+            id: "f_" + (++idx),
+            name: entry.name,
+            relPath,
+            size,
+            fileHandle: entry,
+            parentHandle: handle,
+            fileObj: null,
+            targetFolder: cls.folder,
+            reason: alreadySorted ? "Đã đúng thư mục" : cls.reason,
+            isAI: false,
+            checked: !alreadySorted,
+            alreadySorted
+          });
+        }
+      }
+    }
+
+    showToast(`Đang quét thư mục "${dirHandle.name}"...`);
+    await walk(dirHandle, "");
+    autoDetectProjectFromFolder(dirHandle.name);
+    renderDocSortUI();
+    showToast(`Đã quét ${dsState.items.length} file trong "${dirHandle.name}"!`);
+  }
+
+  function loadFromFallbackFileList(files) {
+    const collected = files
+      .filter((f) => !["desktop.ini", "thumbs.db", ".ds_store"].includes(f.name.toLowerCase()))
+      .map((f) => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+    const rootName = (collected[0] && collected[0].relPath.split("/")[0]) || "ThuMuc_HoSo";
+    loadFromCollectedFiles(collected, rootName);
+  }
+
+  function loadFromCollectedFiles(collected, rootName) {
+    dsState.srcHandle = null;
+    dsState.dstHandle = null;
+    dsState.srcName = rootName;
+    dsState.dstName = "";
+    dsState.filterFolder = "ALL";
+    dsState.items = collected.map((c, idx) => {
+      const parts = c.relPath.split("/");
+      const relWithoutRoot = parts.length > 1 ? parts.slice(1).join("/") : c.relPath;
+      const relDir = relWithoutRoot.includes("/") ? relWithoutRoot.slice(0, relWithoutRoot.lastIndexOf("/")) : "";
+      const cls = classifyDocFile(c.file.name, relDir);
+      return {
+        id: "f_" + (idx + 1),
+        name: c.file.name,
+        relPath: relWithoutRoot,
+        size: c.file.size || 0,
+        fileHandle: null,
+        parentHandle: null,
+        fileObj: c.file,
+        targetFolder: cls.folder,
+        reason: cls.reason,
+        isAI: false,
+        checked: true,
+        alreadySorted: false
+      };
+    });
+    autoDetectProjectFromFolder(rootName);
+    renderDocSortUI();
+    showToast(`Đã quét ${dsState.items.length} file (chế độ xem trước & xuất script .ps1)!`);
+  }
+
+  function autoDetectProjectFromFolder(folderName) {
+    const low = stripVN(folderName);
+    const projSel = document.getElementById("ds-project");
+    if (!projSel) return;
+    if (low.includes("70ts")) projSel.value = "DA1";
+    else if (low.includes("cctm")) projSel.value = "DA2";
+  }
+
+  function getFilteredDocItems() {
+    if (dsState.filterFolder === "ALL") return dsState.items;
+    return dsState.items.filter((it) => it.targetFolder === dsState.filterFolder);
+  }
+
+  function renderDocSortUI() {
+    const srcLabel = document.getElementById("ds-src-label");
+    const dstLabel = document.getElementById("ds-dst-label");
+    const chipsEl = document.getElementById("ds-chips");
+    const tbody = document.getElementById("ds-tbody");
+    const btnRun = document.getElementById("btn-ds-run");
+    const btnAI = document.getElementById("btn-ds-ai");
+    const btnExp = document.getElementById("btn-ds-export-list");
+    const btnScript = document.getElementById("btn-ds-download-script");
+    const hintEl = document.getElementById("ds-status-hint");
+
+    const total = dsState.items.length;
+    const selectedCount = dsState.items.filter((i) => i.checked).length;
+
+    if (!total) {
+      srcLabel.innerHTML = `Chưa chọn thư mục nào. Bấm <b>📂 Chọn thư mục hồ sơ</b> (hoặc kéo thả thư mục vào bảng bên dưới).`;
+      dstLabel.textContent = "";
+      chipsEl.innerHTML = "";
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center;padding:34px 16px;color:var(--text-muted)">📂 Bấm <b>Chọn thư mục hồ sơ</b> ở trên (khuyên dùng Chrome/Edge để sắp xếp trực tiếp vào ổ đĩa) hoặc kéo thả thư mục vào đây.</td></tr>`;
+      btnRun.disabled = true;
+      btnAI.disabled = true;
+      btnExp.disabled = true;
+      btnScript.style.display = "none";
+      return;
+    }
+
+    const totalSize = dsState.items.reduce((s, i) => s + (i.size || 0), 0);
+    srcLabel.innerHTML = `📂 Thư mục nguồn: <b>${escapeHTML(dsState.srcName)}</b> · <b>${total}</b> file (${formatBytes(totalSize)}) · Đã chọn sắp xếp: <b>${selectedCount}</b>`;
+    dstLabel.textContent = dsState.dstHandle
+      ? `→ Đích: ${dsState.dstName}`
+      : dsState.srcHandle
+        ? `→ Sắp xếp ngay trong "${dsState.srcName}"`
+        : "→ Chế độ xem trước (tải script .ps1 để chạy trên Windows)";
+
+    btnAI.disabled = false;
+    btnExp.disabled = false;
+    btnScript.style.display = "inline-flex";
+    if (dsState.srcHandle) {
+      btnRun.disabled = selectedCount === 0 || dsState.isRunning;
+      btnRun.textContent = `🚀 Bắt đầu sắp xếp (${selectedCount} file)`;
+      hintEl.textContent = "Ghi trực tiếp vào ổ đĩa qua trình duyệt · Tự động đổi tên (1), (2) nếu trùng file";
+    } else {
+      btnRun.disabled = !document.getElementById("ds-create-task").checked || dsState.isRunning;
+      btnRun.textContent = "📋 Ghi nhận vào Office 3D";
+      hintEl.textContent = "Trình duyệt không cho ghi ổ đĩa trực tiếp — bấm 📜 Tải script (.ps1) để tự sắp xếp 1 click trên Windows";
+    }
+
+    // Thống kê chips theo từng thư mục đích
+    const counts = {};
+    dsState.items.forEach((it) => {
+      counts[it.targetFolder] = (counts[it.targetFolder] || 0) + 1;
+    });
+    const chipHtml = [
+      `<button class="ds-chip ${dsState.filterFolder === "ALL" ? "on" : ""}" data-folder="ALL">Tất cả <b>${total}</b></button>`
+    ];
+    DOC_MASTER_FOLDERS.forEach((f) => {
+      if (counts[f.id]) {
+        chipHtml.push(
+          `<button class="ds-chip ${dsState.filterFolder === f.id ? "on" : ""}" data-folder="${f.id}">${escapeHTML(f.id)} <b>${counts[f.id]}</b></button>`
+        );
+      }
+    });
+    chipsEl.innerHTML = chipHtml.join("");
+    chipsEl.querySelectorAll(".ds-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        dsState.filterFolder = btn.dataset.folder;
+        renderDocSortUI();
+      });
+    });
+
+    // Bảng danh sách file
+    const visible = getFilteredDocItems();
+    const checkAllEl = document.getElementById("ds-check-all");
+    if (checkAllEl) {
+      checkAllEl.checked = visible.length > 0 && visible.every((it) => it.checked);
+    }
+
+    const folderOptionsHtml = (selectedId) =>
+      DOC_MASTER_FOLDERS.map(
+        (f) => `<option value="${f.id}" ${f.id === selectedId ? "selected" : ""}>${escapeHTML(f.label)}</option>`
+      ).join("");
+
+    tbody.innerHTML = visible
+      .map(
+        (it) => `
+      <tr style="${it.checked ? "" : "opacity:0.55"}">
+        <td style="text-align:center">
+          <input type="checkbox" class="ds-row-cb" data-id="${it.id}" ${it.checked ? "checked" : ""} style="accent-color:var(--accent)" />
+        </td>
+        <td>
+          <div class="ds-file-name">${escapeHTML(it.name)}</div>
+          <div class="ds-file-path">${escapeHTML(it.relPath)}</div>
+        </td>
+        <td style="white-space:nowrap">${formatBytes(it.size)}</td>
+        <td>
+          <select class="field-input ds-row-sel" data-id="${it.id}" style="padding:4px 6px;font-size:11px">
+            ${folderOptionsHtml(it.targetFolder)}
+          </select>
+        </td>
+        <td>
+          <span class="ds-reason-tag ${it.isAI ? "ai" : ""}">${escapeHTML(it.reason)}</span>
+        </td>
+      </tr>
+    `
+      )
+      .join("");
+
+    tbody.querySelectorAll(".ds-row-cb").forEach((cb) => {
+      cb.addEventListener("change", () => {
+        const item = dsState.items.find((x) => x.id === cb.dataset.id);
+        if (item) {
+          item.checked = cb.checked;
+          renderDocSortUI();
+        }
+      });
+    });
+    tbody.querySelectorAll(".ds-row-sel").forEach((sel) => {
+      sel.addEventListener("change", () => {
+        const item = dsState.items.find((x) => x.id === sel.dataset.id);
+        if (item) {
+          item.targetFolder = sel.value;
+          item.reason = "Chỉnh thủ công";
+          item.isAI = false;
+          item.checked = true;
+          renderDocSortUI();
+        }
+      });
+    });
+  }
+
+  async function classifyDocFilesWithAI() {
+    if (!dsState.items.length) return;
+    const apiKey = (localStorage.getItem("glabim_gemini_key") || "").trim();
+    if (!apiKey) {
+      showToast("Chưa có Gemini API Key! Vào nút ⚙️ Cấu hình để dán key miễn phí.");
+      return;
+    }
+    const btnAI = document.getElementById("btn-ds-ai");
+    btnAI.disabled = true;
+    btnAI.textContent = "🤖 Đang phân loại...";
+    try {
+      // Ưu tiên gửi tối đa 150 file (ưu tiên file chưa phân loại trước)
+      const sortedForAI = [
+        ...dsState.items.filter((i) => i.targetFolder === "98_Khac_ChuaPhanLoai"),
+        ...dsState.items.filter((i) => i.targetFolder !== "98_Khac_ChuaPhanLoai")
+      ].slice(0, 150);
+
+      const listPayload = sortedForAI.map((i) => ({ id: i.id, path: i.relPath }));
+      const folderDesc = DOC_MASTER_FOLDERS.map((f) => `- ${f.id}: ${f.label}`).join("\n");
+      const promptText =
+        `Bạn là trợ lý Quản lý Thiết kế xây dựng (QLTK). Hãy phân loại danh sách file hồ sơ dưới đây vào ĐÚNG 1 trong các thư mục chuẩn sau:\n${folderDesc}\n\n` +
+        `Danh sách file (JSON):\n${JSON.stringify(listPayload)}\n\n` +
+        `Trả về duy nhất 1 JSON object không markdown dạng {"f_1":"01_KienTruc","f_2":"03_MEP",...} ánh xạ mỗi id sang đúng mã thư mục ở trên.`;
+
+      let modelNames = ["gemini-flash-latest", "gemini-2.5-flash-lite", "gemini-2.5-flash"];
+      try {
+        const listResp = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+        );
+        if (listResp.ok) {
+          const listJson = await listResp.json();
+          const flashes = (listJson.models || [])
+            .filter((m) => (m.supportedGenerationMethods || []).includes("generateContent"))
+            .map((m) => (m.name || "").replace(/^models\//, ""))
+            .filter((n) => n && n.includes("flash") && !n.includes("tts") && !n.includes("audio"));
+          if (flashes.length) {
+            flashes.sort().reverse();
+            modelNames = [...new Set(flashes.slice(0, 4))];
+          }
+        }
+      } catch (_) {}
+
+      let outText = "";
+      let lastErr = "";
+      for (const m of modelNames) {
+        try {
+          const resp = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ contents: [{ role: "user", parts: [{ text: promptText }] }] })
+            }
+          );
+          const json = await resp.json();
+          if (resp.ok && json && json.candidates && json.candidates[0]) {
+            outText =
+              (json.candidates[0].content &&
+                json.candidates[0].content.parts &&
+                json.candidates[0].content.parts[0] &&
+                json.candidates[0].content.parts[0].text) ||
+              "";
+            break;
+          }
+          lastErr = (json && json.error && json.error.message) || `HTTP ${resp.status}`;
+        } catch (e) {
+          lastErr = e.message || "Network error";
+        }
+      }
+
+      if (!outText) throw new Error(lastErr || "AI không phản hồi");
+      const match = outText.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error("AI không trả về đúng JSON");
+      const mapping = JSON.parse(match[0]);
+
+      let updated = 0;
+      dsState.items.forEach((it) => {
+        const suggested = mapping[it.id];
+        if (suggested && DOC_MASTER_IDS.has(suggested)) {
+          it.targetFolder = suggested;
+          it.reason = "AI Gemini";
+          it.isAI = true;
+          updated++;
+        }
+      });
+      renderDocSortUI();
+      showToast(`🤖 AI đã phân loại thông minh ${updated} file hồ sơ!`);
+    } catch (err) {
+      showToast("Lỗi AI phân loại: " + ((err && err.message) || "Kiểm tra API Key").slice(0, 80));
+    } finally {
+      btnAI.disabled = false;
+      btnAI.textContent = "🤖 AI phân loại";
+    }
+  }
+
+  async function getUniqueFileName(dirHandle, originalName) {
+    const dot = originalName.lastIndexOf(".");
+    const base = dot > 0 ? originalName.slice(0, dot) : originalName;
+    const ext = dot > 0 ? originalName.slice(dot) : "";
+    let candidate = originalName;
+    let counter = 1;
+    while (true) {
+      try {
+        await dirHandle.getFileHandle(candidate, { create: false });
+        candidate = `${base} (${counter++})${ext}`;
+      } catch (_) {
+        return candidate;
+      }
+    }
+  }
+
+  async function runDocSort() {
+    const selected = dsState.items.filter((i) => i.checked);
+    const createTask = document.getElementById("ds-create-task").checked;
+
+    // Nếu ở chế độ fallback (không có srcHandle), chỉ ghi nhận đầu việc vào Office 3D
+    if (!dsState.srcHandle) {
+      if (createTask) {
+        createDocSortOfficeTask(dsState.items);
+        document.getElementById("doc-sort-modal").classList.remove("open");
+      }
+      return;
+    }
+
+    if (!selected.length) return;
+    const mode = document.getElementById("ds-mode").value; // copy | move
+    const targetRoot = dsState.dstHandle || dsState.srcHandle;
+
+    if (mode === "move") {
+      if (!confirm(`Bạn chọn DI CHUYỂN ${selected.length} file sang các thư mục chuẩn và xóa ở vị trí cũ. Tiếp tục?`)) {
+        return;
+      }
+    }
+
+    // Kiểm tra quyền ghi
+    try {
+      if (targetRoot.requestPermission) {
+        const perm = await targetRoot.requestPermission({ mode: "readwrite" });
+        if (perm !== "granted") {
+          showToast("Chưa được cấp quyền ghi vào thư mục đích!");
+          return;
+        }
+      }
+      if (mode === "move" && dsState.srcHandle !== targetRoot && dsState.srcHandle.requestPermission) {
+        const permSrc = await dsState.srcHandle.requestPermission({ mode: "readwrite" });
+        if (permSrc !== "granted") {
+          showToast("Chưa được cấp quyền xóa file gốc ở chế độ Di chuyển!");
+          return;
+        }
+      }
+    } catch (err) {
+      showToast("Lỗi xin quyền thư mục: " + err.message);
+      return;
+    }
+
+    dsState.isRunning = true;
+    const progWrap = document.getElementById("ds-progress-wrap");
+    const progFill = document.getElementById("ds-progress-fill");
+    const progText = document.getElementById("ds-progress-text");
+    const btnRun = document.getElementById("btn-ds-run");
+    progWrap.style.display = "block";
+    btnRun.disabled = true;
+
+    const dirCache = {};
+    let okCount = 0;
+    let errCount = 0;
+
+    for (let i = 0; i < selected.length; i++) {
+      const it = selected[i];
+      const pct = Math.round(((i + 1) / selected.length) * 100);
+      progFill.style.width = pct + "%";
+      progText.textContent = `(${i + 1}/${selected.length}) Đang ${mode === "move" ? "di chuyển" : "sao chép"}: ${it.name} → ${it.targetFolder}/`;
+
+      try {
+        if (!dirCache[it.targetFolder]) {
+          dirCache[it.targetFolder] = await targetRoot.getDirectoryHandle(it.targetFolder, { create: true });
+        }
+        const destDir = dirCache[it.targetFolder];
+        const finalName = await getUniqueFileName(destDir, it.name);
+        const destFileHandle = await destDir.getFileHandle(finalName, { create: true });
+        const srcFile = await it.fileHandle.getFile();
+
+        const writable = await destFileHandle.createWritable();
+        await writable.write(srcFile);
+        await writable.close();
+
+        if (mode === "move" && it.parentHandle && it.parentHandle.removeEntry) {
+          try {
+            await it.parentHandle.removeEntry(it.name);
+          } catch (_) {}
+        }
+
+        it.alreadySorted = true;
+        it.checked = false;
+        it.reason = mode === "move" ? "Đã di chuyển" : "Đã sao chép";
+        okCount++;
+      } catch (err) {
+        console.error("Sort error:", it.name, err);
+        it.reason = "Lỗi ghi file";
+        errCount++;
+      }
+    }
+
+    dsState.isRunning = false;
+    progText.textContent = `✅ Hoàn tất! Thành công ${okCount}/${selected.length} file${errCount ? ` · Lỗi: ${errCount}` : ""}.`;
+    renderDocSortUI();
+
+    if (createTask && okCount > 0) {
+      createDocSortOfficeTask(selected);
+    }
+    showToast(`✅ Đã sắp xếp xong ${okCount} file vào cây thư mục chuẩn!`);
+  }
+
+  function createDocSortOfficeTask(items) {
+    const roomId = document.getElementById("ds-room").value;
+    const entry = office3d.roomEntries[roomId];
+    if (!entry) return;
+    const room = entry.room;
+    room.tasks = room.tasks || [];
+
+    const counts = {};
+    items.forEach((it) => {
+      counts[it.targetFolder] = (counts[it.targetFolder] || 0) + 1;
+    });
+    const summaryParts = Object.keys(counts)
+      .sort()
+      .map((k) => `${k}: ${counts[k]}`);
+
+    const task = {
+      id: "t_" + Date.now(),
+      title: `Tiếp nhận & sắp xếp thư mục hồ sơ "${dsState.srcName}" (${items.length} file)`,
+      project: document.getElementById("ds-project").value || "CHUNG",
+      stage: document.getElementById("ds-stage").value || "TKKT",
+      category: "Hồ sơ trình duyệt",
+      party: "Tư vấn TK",
+      assignee: room.lead || "QLTK",
+      assigner: (window.CloudSync && window.CloudSync.user) ? window.CloudSync.getDisplayName() : "QLTK",
+      due: new Date().toISOString().slice(0, 10),
+      priority: "normal",
+      driveUrl: document.getElementById("ds-drive").value.trim(),
+      note: `Đã phân loại vào cây thư mục chuẩn: ${summaryParts.join(" · ")}`,
+      createdAt: new Date().toISOString(),
+      done: false
+    };
+
+    room.tasks.unshift(task);
+    recordHistory("add", entry.floorId, room, task);
+    autoUpdateRoomStatusText(room);
+    office3d.refreshRoomPill(room.id);
+    saveData(true);
+    office3d.setFloor(entry.floorId, false);
+    syncFloorButtons(entry.floorId);
+    office3d.selectRoom(room.id);
+  }
+
+  function exportDocSortExcel() {
+    if (!dsState.items.length) return;
+    const rowsHtml = dsState.items
+      .map(
+        (it, i) => `
+      <tr>
+        <td style="text-align:center">${i + 1}</td>
+        <td>${escapeHTML(it.name)}</td>
+        <td>${escapeHTML(it.relPath)}</td>
+        <td style="text-align:right">${formatBytes(it.size)}</td>
+        <td><b>${escapeHTML(it.targetFolder)}</b></td>
+        <td>${escapeHTML(it.reason)}</td>
+      </tr>`
+      )
+      .join("");
+
+    const html = `
+      <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel">
+      <head><meta charset="UTF-8"><style>
+        table { border-collapse: collapse; font-family: Arial; font-size: 10pt; }
+        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+        th { background: #1e3a8a; color: #fff; }
+      </style></head>
+      <body><table>
+        <tr><td colspan="6" style="border:none;font-size:13pt;font-weight:bold;padding:8px">DANH MỤC KIỂM KÊ &amp; PHÂN LOẠI HỒ SƠ: ${escapeHTML(dsState.srcName)}</td></tr>
+        <tr><th>STT</th><th>Tên file</th><th>Đường dẫn gốc</th><th>Dung lượng</th><th>Thư mục chuẩn</th><th>Ghi chú phân loại</th></tr>
+        ${rowsHtml}
+      </table></body></html>`;
+
+    const blob = new Blob(["\uFEFF" + html], { type: "application/vnd.ms-excel;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DanhMuc_HoSo_${dsState.srcName.replace(/[^\w\-]+/g, "_")}_${new Date().toISOString().slice(0, 10)}.xls`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Đã xuất file Excel Danh mục Hồ sơ!");
+  }
+
+  function downloadDocSortScript() {
+    const selected = dsState.items.filter((i) => i.checked);
+    if (!selected.length) return;
+    const mode = document.getElementById("ds-mode").value;
+    const cmd = mode === "move" ? "Move-Item" : "Copy-Item";
+    const lines = [
+      "# Script tu dong sap xep ho so - Tao boi Virtual Office 3D",
+      "# Cach dung: Dat file .ps1 nay ben trong thu muc ho so nguon, chuot phai -> Run with PowerShell",
+      '$ErrorActionPreference = "Continue"',
+      "$root = $PSScriptRoot",
+      ""
+    ];
+    selected.forEach((it) => {
+      const safeRel = it.relPath.replace(/\//g, "\\").replace(/'/g, "''");
+      const safeDst = it.targetFolder.replace(/'/g, "''");
+      lines.push(`$src = Join-Path $root '${safeRel}'`);
+      lines.push(`$dstDir = Join-Path $root '${safeDst}'`);
+      lines.push(`if (Test-Path -LiteralPath $src) { New-Item -ItemType Directory -Force -Path $dstDir | Out-Null; ${cmd} -LiteralPath $src -Destination $dstDir -Force }`);
+    });
+    lines.push('Write-Host "Hoan tat sap xep ho so!" -ForegroundColor Green');
+    lines.push("Pause");
+
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/plain;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `SapXep_HoSo_${dsState.srcName.replace(/[^\w\-]+/g, "_")}.ps1`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast("Đã tải script PowerShell (.ps1) — đặt vào thư mục hồ sơ rồi chạy!");
   }
 })();
