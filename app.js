@@ -781,9 +781,15 @@
       showToast("Đã cập nhật đầu việc thành công!");
     });
 
-    // Hộp thoại Chat nhóm theo tầng (góc dưới trái)
+    // Hộp thoại Chat nhóm chuẩn Zalo PC theo tầng (góc dưới trái)
     const fcWidget = document.getElementById("floor-chat-widget");
     const fcToggle = document.getElementById("fc-toggle");
+    const fcExpand = document.getElementById("fc-expand");
+    const fcInput = document.getElementById("fc-input");
+    const fcMentionPop = document.getElementById("fc-mention-pop");
+    const fcEmojiPop = document.getElementById("fc-emoji-pop");
+    const fcImgFile = document.getElementById("fc-img-file");
+
     if (window.innerWidth <= 768) {
       fcWidget.classList.add("collapsed");
       fcToggle.textContent = "💬";
@@ -792,35 +798,143 @@
       const col = fcWidget.classList.toggle("collapsed");
       fcToggle.textContent = col ? "💬" : "—";
     });
-    const sendFloorChat = async () => {
-      const inp = document.getElementById("fc-input");
-      const text = inp.value.trim();
-      if (!text) return;
-      inp.value = "";
-      const ch = getCurrentFloorChannel();
-      const sender =
-        window.CloudSync && window.CloudSync.user
-          ? window.CloudSync.getProfile().displayName.replace(" (Admin)", "")
-          : "Thiên";
-      const encoded = `[${ch}] ${text}`;
-      if (window.CloudSync && window.CloudSync.isReady && window.CloudSync.user) {
-        const ok = await window.CloudSync.sendChatMessage(sender, encoded);
-        if (ok) return;
-      }
-      ensureCafeData();
-      officeData.cafe.chat.push({
-        id: "c_" + Date.now(),
-        channel: ch,
-        sender,
-        text,
-        time: new Date().toISOString()
+    if (fcExpand) {
+      fcExpand.addEventListener("click", (e) => {
+        e.stopPropagation();
+        fcWidget.classList.remove("collapsed");
+        fcToggle.textContent = "—";
+        const isExp = fcWidget.classList.toggle("expanded");
+        fcExpand.textContent = isExp ? "🗗" : "⛶";
       });
-      saveData(false);
-      renderFloorChatWidget();
+    }
+
+    document.getElementById("fc-reply-cancel").addEventListener("click", () => {
+      fcReplyCtx = null;
+      document.getElementById("fc-reply-bar").style.display = "none";
+    });
+
+    // Bảng Emoji nhanh
+    const FC_EMOJIS = ["👍", "❤️", "✅", "😂", "👌", "🙏", "🔥", "📌", "📁", "☕", "🎉", "👏", "😅", "🤝", "⚡", "👀"];
+    if (fcEmojiPop) {
+      fcEmojiPop.innerHTML = FC_EMOJIS.map((em) => `<button type="button" class="fc-emoji-btn" data-em="${em}">${em}</button>`).join("");
+      fcEmojiPop.querySelectorAll(".fc-emoji-btn").forEach((b) => {
+        b.addEventListener("click", () => {
+          fcInput.value += b.dataset.em;
+          fcEmojiPop.style.display = "none";
+          fcInput.focus();
+        });
+      });
+    }
+    document.getElementById("fc-btn-emoji").addEventListener("click", () => {
+      fcMentionPop.style.display = "none";
+      fcEmojiPop.style.display = fcEmojiPop.style.display === "none" ? "flex" : "none";
+    });
+
+    // Tag @đồng nghiệp
+    const openMentionPopup = (filterStr) => {
+      const q = (filterStr || "").toLowerCase();
+      const names = getAllStaffNames().filter((n) => !q || n.toLowerCase().includes(q));
+      if (!names.length) {
+        fcMentionPop.style.display = "none";
+        return;
+      }
+      fcEmojiPop.style.display = "none";
+      fcMentionPop.innerHTML = names
+        .slice(0, 8)
+        .map((n) => {
+          const col = getStaffAvatarColor(n);
+          return `<button type="button" class="fc-mention-item" data-name="${escapeHTML(n)}"><span class="fc-avatar" style="width:20px;height:20px;font-size:9px;background:${col}">${escapeHTML(getAvatarInitials(n))}</span>@${escapeHTML(n)}</button>`;
+        })
+        .join("");
+      fcMentionPop.style.display = "flex";
+      fcMentionPop.querySelectorAll(".fc-mention-item").forEach((b) => {
+        b.addEventListener("click", () => {
+          const val = fcInput.value;
+          const atIdx = val.lastIndexOf("@");
+          fcInput.value = (atIdx >= 0 ? val.slice(0, atIdx) : val) + `@${b.dataset.name} `;
+          fcMentionPop.style.display = "none";
+          fcInput.focus();
+        });
+      });
+    };
+
+    document.getElementById("fc-btn-mention").addEventListener("click", () => {
+      if (fcMentionPop.style.display !== "none") {
+        fcMentionPop.style.display = "none";
+        return;
+      }
+      if (!fcInput.value.endsWith("@")) fcInput.value += (fcInput.value && !fcInput.value.endsWith(" ") ? " @" : "@");
+      openMentionPopup("");
+      fcInput.focus();
+    });
+
+    fcInput.addEventListener("input", () => {
+      const m = fcInput.value.match(/@([^\s@]*)$/);
+      if (m) openMentionPopup(m[1]);
+      else fcMentionPop.style.display = "none";
+    });
+
+    // Gửi ảnh qua nút 🖼️ hoặc Ctrl+V trực tiếp trong ô chat
+    const sendCompressedChatImage = (file) => {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 520;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const c = document.createElement("canvas");
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+          const dataUrl = c.toDataURL("image/jpeg", 0.72);
+          sendFloorChatPayload(`[IMG:${dataUrl}]`);
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    };
+
+    document.getElementById("fc-btn-img").addEventListener("click", () => fcImgFile.click());
+    fcImgFile.addEventListener("change", (e) => {
+      if (e.target.files && e.target.files[0]) sendCompressedChatImage(e.target.files[0]);
+      fcImgFile.value = "";
+    });
+    fcInput.addEventListener("paste", (e) => {
+      const items = (e.clipboardData && e.clipboardData.items) || [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type && items[i].type.startsWith("image/")) {
+          e.preventDefault();
+          const f = items[i].getAsFile();
+          if (f) sendCompressedChatImage(f);
+          break;
+        }
+      }
+    });
+
+    const sendFloorChat = async () => {
+      const text = fcInput.value.trim();
+      if (!text) return;
+      fcInput.value = "";
+      fcMentionPop.style.display = "none";
+      fcEmojiPop.style.display = "none";
+      let payload = text;
+      if (fcReplyCtx) {
+        const safeWho = fcReplyCtx.sender.replace(/[\|\]]/g, "");
+        const safeSnip = fcReplyCtx.snippet.replace(/[\|\]]/g, "").slice(0, 80);
+        payload = `[REP:${safeWho}|${safeSnip}] ${text}`;
+        fcReplyCtx = null;
+        document.getElementById("fc-reply-bar").style.display = "none";
+      }
+      await sendFloorChatPayload(payload);
     };
     document.getElementById("fc-send").addEventListener("click", sendFloorChat);
-    document.getElementById("fc-input").addEventListener("keydown", (e) => {
+    fcInput.addEventListener("keydown", (e) => {
       if (e.key === "Enter") sendFloorChat();
+      if (e.key === "Escape") {
+        fcMentionPop.style.display = "none";
+        fcEmojiPop.style.display = "none";
+      }
     });
 
     // Modal Góc Cà phê · Order nước, Chia tiền & Chat vui
@@ -1611,6 +1725,80 @@
     return map[ch] || ch;
   }
 
+  let fcReplyCtx = null;
+
+  function getMyChatName() {
+    if (window.CloudSync && window.CloudSync.user) {
+      return window.CloudSync.getProfile().displayName.replace(" (Admin)", "").trim();
+    }
+    return "Thiên";
+  }
+
+  function getStaffAvatarColor(name) {
+    const low = String(name || "").toLowerCase();
+    for (const f of officeData.floors || []) {
+      for (const r of f.rooms || []) {
+        for (const s of r.staff || []) {
+          if (s.name && (s.name.toLowerCase() === low || low.includes(s.name.toLowerCase()))) {
+            return s.color || "#2563eb";
+          }
+        }
+      }
+    }
+    const palette = ["#2563eb", "#059669", "#d97706", "#7c3aed", "#0891b2", "#e11d48", "#4f46e5"];
+    let h = 0;
+    for (let i = 0; i < low.length; i++) h = (h * 31 + low.charCodeAt(i)) % palette.length;
+    return palette[Math.abs(h) % palette.length];
+  }
+
+  function getAvatarInitials(name) {
+    const parts = String(name || "U").trim().split(/\s+/);
+    return (parts[parts.length - 1] || "U").charAt(0).toUpperCase();
+  }
+
+  async function sendFloorChatPayload(rawText) {
+    const ch = getCurrentFloorChannel();
+    const sender = getMyChatName();
+    const encoded = `[${ch}] ${rawText}`;
+    if (window.CloudSync && window.CloudSync.isReady && window.CloudSync.user) {
+      const ok = await window.CloudSync.sendChatMessage(sender, encoded);
+      if (ok) return;
+    }
+    ensureCafeData();
+    officeData.cafe.chat.push({
+      id: "c_" + Date.now(),
+      channel: ch,
+      sender,
+      text: rawText,
+      time: new Date().toISOString()
+    });
+    saveData(false);
+    renderFloorChatWidget();
+  }
+
+  function parseZaloBubbleContent(rawText) {
+    let txt = String(rawText || "");
+    let reply = null;
+    let imgSrc = "";
+    const repM = txt.match(/^\[REP:([^|\]]+)\|([^\]]*)\]\s*/);
+    if (repM) {
+      reply = { who: repM[1], snippet: repM[2] };
+      txt = txt.slice(repM[0].length);
+    }
+    const imgM = txt.match(/\[IMG:(data:image\/[a-zA-Z0-9.+-]+;base64,[A-Za-z0-9+/=]+)\]/);
+    if (imgM) {
+      imgSrc = imgM[1];
+      txt = txt.replace(imgM[0], "").trim();
+    }
+    return { reply, imgSrc, text: txt };
+  }
+
+  function formatChatTextHTML(txt) {
+    const safe = escapeHTML(txt);
+    // Tô đậm xanh các tag @Tên giống Zalo
+    return safe.replace(/(@[\p{L}\d_]+(?:\s+[\p{L}\d_]+)?)/gu, '<span class="fc-mention-tag">$1</span>').replace(/\n/g, "<br/>");
+  }
+
   function renderFloorChatWidget() {
     const titleEl = document.getElementById("fc-title-text");
     const bodyEl = document.getElementById("fc-body");
@@ -1620,32 +1808,118 @@
     titleEl.textContent = "Chat " + channelLabel(ch);
 
     ensureCafeData();
-    const list = (officeData.cafe.chat || []).filter((m) => {
+    const rawList = (officeData.cafe.chat || []).filter((m) => {
       const mCh = m.channel || "cafe";
       if (ch === "ALL") return true;
       if (ch === "F1") return mCh === "F1" || mCh === "cafe";
       return mCh === ch;
     });
 
-    if (!list.length) {
-      bodyEl.innerHTML = `<div style="margin:auto;text-align:center;font-size:11px;color:var(--text-muted);padding:12px">Chưa có tin nhắn ở <b>${escapeHTML(
+    // Gom các tin nhắn cảm xúc [REACT:msgId|emoji] riêng, không hiện thành bong bóng
+    const reactionsByMsg = {};
+    const messages = [];
+    rawList.forEach((m) => {
+      const rM = String(m.text || "").match(/^\[REACT:([^|\]]+)\|([^\]]+)\]$/);
+      if (rM) {
+        const targetId = rM[1];
+        const em = rM[2];
+        if (!reactionsByMsg[targetId]) reactionsByMsg[targetId] = {};
+        reactionsByMsg[targetId][em] = (reactionsByMsg[targetId][em] || 0) + 1;
+      } else {
+        messages.push(m);
+      }
+    });
+
+    if (!messages.length) {
+      bodyEl.innerHTML = `<div style="margin:auto;text-align:center;font-size:11.5px;color:var(--text-muted);padding:14px">Chưa có tin nhắn ở <b>${escapeHTML(
         channelLabel(ch)
-      )}</b>.<br/>Nhắn 1 câu để trao đổi nhanh ngay! 💬</div>`;
+      )}</b>.<br/>Nhắn 1 câu hoặc gõ <b>@</b> để tag đồng nghiệp! 💬</div>`;
       return;
     }
 
-    bodyEl.innerHTML = list
-      .slice(-30)
+    const meLower = getMyChatName().toLowerCase();
+    const visible = messages.slice(-40);
+
+    bodyEl.innerHTML = visible
       .map((m) => {
+        const isMe = String(m.sender || "").trim().toLowerCase() === meLower;
         const tm = m.time ? formatDateTimeVN(m.time).split(" ")[1] || "" : "";
+        const parsed = parseZaloBubbleContent(m.text);
+        const avColor = getStaffAvatarColor(m.sender);
+        const avInit = getAvatarInitials(m.sender);
+        const msgId = String(m.id || "");
+        const reacts = reactionsByMsg[msgId] || {};
+        const reactHtml = Object.keys(reacts).length
+          ? `<div class="fc-reacts">${Object.keys(reacts)
+              .map((em) => `<span class="fc-react-pill" data-react-id="${escapeHTML(msgId)}" data-em="${escapeHTML(em)}">${em} ${reacts[em]}</span>`)
+              .join("")}</div>`
+          : "";
+        const quoteHtml = parsed.reply
+          ? `<div class="fc-quote"><b>${escapeHTML(parsed.reply.who)}</b>${escapeHTML(parsed.reply.snippet)}</div>`
+          : "";
+        const imgHtml = parsed.imgSrc
+          ? `<img class="fc-msg-img" src="${parsed.imgSrc}" alt="Ảnh gửi trong chat" />`
+          : "";
+        const plainForActions = parsed.text || (parsed.imgSrc ? "[Hình ảnh]" : "");
+
         return `
-          <div class="fc-msg">
-            <div class="fc-msg-meta"><b>${escapeHTML(m.sender)}</b><span>${escapeHTML(tm)}</span></div>
-            <div>${escapeHTML(m.text)}</div>
+          <div class="fc-row ${isMe ? "me" : "other"}" data-msg-id="${escapeHTML(msgId)}">
+            ${isMe ? "" : `<div class="fc-avatar" style="background:${avColor}" title="${escapeHTML(m.sender)}">${escapeHTML(avInit)}</div>`}
+            <div class="fc-bubble-wrap">
+              ${isMe ? "" : `<div class="fc-sender-name">${escapeHTML(m.sender)}</div>`}
+              <div class="fc-bubble">
+                <div class="fc-actions">
+                  <button class="fc-act-btn fc-act-reply" data-who="${escapeHTML(m.sender)}" data-txt="${escapeHTML(plainForActions)}" title="Trả lời trích dẫn">↩</button>
+                  <button class="fc-act-btn fc-act-react" data-id="${escapeHTML(msgId)}" data-em="👍" title="Thích">👍</button>
+                  <button class="fc-act-btn fc-act-react" data-id="${escapeHTML(msgId)}" data-em="❤️" title="Yêu thích">❤️</button>
+                  <button class="fc-act-btn fc-act-react" data-id="${escapeHTML(msgId)}" data-em="✅" title="Đã rõ / Xong">✅</button>
+                  <button class="fc-act-btn fc-act-task" data-who="${escapeHTML(m.sender)}" data-txt="${escapeHTML(plainForActions)}" title="Chuyển tin nhắn thành đầu việc trong Office 3D">📌</button>
+                </div>
+                ${quoteHtml}
+                ${parsed.text ? `<div>${formatChatTextHTML(parsed.text)}</div>` : ""}
+                ${imgHtml}
+                <div class="fc-bubble-foot"><span>${escapeHTML(tm)}</span></div>
+              </div>
+              ${reactHtml}
+            </div>
           </div>
         `;
       })
       .join("");
+
+    // Gắn sự kiện click ảnh phóng to, trả lời, thả cảm xúc & tạo việc từ tin nhắn
+    bodyEl.querySelectorAll(".fc-msg-img").forEach((imgEl) => {
+      imgEl.addEventListener("click", () => {
+        const w = window.open("");
+        if (w) w.document.write(`<title>Ảnh Chat</title><body style="margin:0;background:#111;display:flex;justify-content:center;align-items:center;min-height:100vh"><img src="${imgEl.src}" style="max-width:100%;max-height:100vh"/></body>`);
+      });
+    });
+    bodyEl.querySelectorAll(".fc-act-reply").forEach((b) => {
+      b.addEventListener("click", () => {
+        fcReplyCtx = { sender: b.dataset.who, snippet: b.dataset.txt };
+        document.getElementById("fc-reply-who").textContent = `Trả lời ${b.dataset.who}`;
+        document.getElementById("fc-reply-txt").textContent = b.dataset.txt;
+        document.getElementById("fc-reply-bar").style.display = "flex";
+        document.getElementById("fc-input").focus();
+      });
+    });
+    bodyEl.querySelectorAll(".fc-act-react, .fc-react-pill").forEach((b) => {
+      b.addEventListener("click", () => {
+        const targetId = b.dataset.id || b.dataset.reactId;
+        const em = b.dataset.em;
+        if (targetId && em) sendFloorChatPayload(`[REACT:${targetId}|${em}]`);
+      });
+    });
+    bodyEl.querySelectorAll(".fc-act-task").forEach((b) => {
+      b.addEventListener("click", () => {
+        openZaloModal();
+        document.getElementById("z-input").value = b.dataset.txt || "";
+        parseZaloTextToForm(b.dataset.txt || "");
+        if (b.dataset.who) document.getElementById("z-assigner").value = b.dataset.who;
+        showToast("Đã chuyển tin nhắn sang form Giao việc 3D!");
+      });
+    });
+
     bodyEl.scrollTop = bodyEl.scrollHeight;
   }
 

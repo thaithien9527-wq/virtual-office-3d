@@ -1135,48 +1135,65 @@ body.dark .speech-bubble {
   box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);
 }
 
-/* Hộp thoại Chat nhóm theo tầng ở góc dưới bên trái (luôn nằm trên thanh chuyển tầng, không bao giờ chồng nhau) */
+/* Hộp thoại Chat nhóm chuẩn Zalo PC theo tầng ở góc dưới bên trái */
 #floor-chat-widget {
   position: fixed;
   left: 16px;
   bottom: 84px;
-  width: 260px;
-  max-height: 290px;
+  width: 318px;
+  max-height: 410px;
   z-index: 28;
   background: var(--surface);
   border: 1px solid var(--border);
-  backdrop-filter: blur(12px);
+  backdrop-filter: blur(14px);
   border-radius: 16px;
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  transition: all 0.2s ease;
+  transition: width 0.2s ease, max-height 0.2s ease, height 0.2s ease;
+}
+#floor-chat-widget.expanded {
+  width: 440px;
+  height: 68vh;
+  max-height: 68vh;
 }
 #floor-chat-widget.collapsed {
   width: auto;
+  height: auto;
   max-height: 42px;
   border-radius: 999px;
 }
 #floor-chat-widget.collapsed .fc-body,
-#floor-chat-widget.collapsed .fc-input-row {
-  display: none;
+#floor-chat-widget.collapsed .fc-input-wrap,
+#floor-chat-widget.collapsed .fc-reply-bar,
+#floor-chat-widget.collapsed .fc-mention-pop,
+#floor-chat-widget.collapsed .fc-emoji-pop,
+#floor-chat-widget.collapsed #fc-expand {
+  display: none !important;
 }
 .fc-head {
-  padding: 8px 11px;
+  padding: 9px 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, rgba(0, 104, 255, 0.12), transparent);
   cursor: pointer;
+  flex-shrink: 0;
 }
 #floor-chat-widget.collapsed .fc-head {
   border-bottom: none;
   padding: 8px 13px;
 }
+.fc-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
 .fc-title {
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--text);
   display: flex;
@@ -1191,43 +1208,311 @@ body.dark .speech-bubble {
   cursor: pointer;
   font-size: 13px;
   font-weight: 700;
-  padding: 0 4px;
+  padding: 2px 5px;
+  border-radius: 6px;
   line-height: 1;
 }
+.fc-toggle-btn:hover {
+  background: var(--surface-soft);
+  color: var(--text);
+}
 .fc-body {
-  flex: 1;
-  min-height: 160px;
-  max-height: 196px;
+  flex: 1 1 0;
+  min-height: 190px;
+  max-height: 270px;
   overflow-y: auto;
-  padding: 8px 10px;
+  padding: 10px 10px 8px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 8px;
+  background: rgba(148, 163, 184, 0.06);
+}
+#floor-chat-widget.expanded .fc-body {
+  max-height: none;
 }
 .fc-body::-webkit-scrollbar { width: 4px; }
 .fc-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
-.fc-msg {
+
+/* Bong bóng tin nhắn kiểu Zalo (Trái / Phải + Avatar + Hover actions) */
+.fc-row {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  position: relative;
+}
+.fc-row.me {
+  flex-direction: row-reverse;
+}
+.fc-avatar {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.fc-bubble-wrap {
+  max-width: 80%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  position: relative;
+}
+.fc-row.me .fc-bubble-wrap {
+  align-items: flex-end;
+}
+.fc-sender-name {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 0 4px 2px;
+}
+.fc-bubble {
   background: var(--surface-solid);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 6px 8px;
-  font-size: 11.5px;
-  line-height: 1.35;
+  color: var(--text);
+  border-radius: 13px 13px 13px 4px;
+  padding: 7px 10px 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+  position: relative;
 }
-.fc-msg-meta {
-  display: flex;
-  justify-content: space-between;
+.fc-row.me .fc-bubble {
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #0f172a;
+  border-radius: 13px 13px 4px 13px;
+}
+body.dark .fc-row.me .fc-bubble {
+  background: #1d4ed8;
+  border-color: #3b82f6;
+  color: #f8fafc;
+}
+.fc-quote {
+  border-left: 3px solid #2563eb;
+  background: rgba(37, 99, 235, 0.08);
+  border-radius: 6px;
+  padding: 3px 7px;
+  margin-bottom: 5px;
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+body.dark .fc-row.me .fc-quote {
+  border-left-color: #93c5fd;
+  background: rgba(255, 255, 255, 0.14);
+}
+.fc-quote b {
+  display: block;
   font-size: 10px;
-  color: var(--text-muted);
-  margin-bottom: 2px;
+  opacity: 0.9;
 }
-.fc-msg-meta b { color: var(--accent); }
-.fc-input-row {
+.fc-mention-tag {
+  color: #2563eb;
+  font-weight: 700;
+}
+body.dark .fc-mention-tag {
+  color: #60a5fa;
+}
+body.dark .fc-row.me .fc-mention-tag {
+  color: #fde047;
+}
+.fc-msg-img {
+  max-width: 100%;
+  max-height: 180px;
+  border-radius: 8px;
+  margin-top: 4px;
+  display: block;
+  cursor: zoom-in;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+.fc-bubble-foot {
   display: flex;
-  gap: 5px;
-  padding: 7px 8px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 3px;
+  font-size: 9.5px;
+  opacity: 0.68;
+}
+.fc-reacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  margin-top: 3px;
+}
+.fc-react-pill {
+  font-size: 10.5px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+}
+.fc-actions {
+  position: absolute;
+  top: -12px;
+  right: 4px;
+  display: none;
+  align-items: center;
+  gap: 2px;
+  background: var(--surface-solid);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 2px 5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+  z-index: 5;
+}
+.fc-row.me .fc-actions {
+  right: auto;
+  left: 4px;
+}
+.fc-row:hover .fc-actions {
+  display: flex;
+}
+.fc-act-btn {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 11.5px;
+  padding: 1px 4px;
+  border-radius: 6px;
+  color: var(--text);
+  line-height: 1.2;
+}
+.fc-act-btn:hover {
+  background: var(--surface-soft);
+  transform: scale(1.12);
+}
+
+/* Reply preview bar, @mention popup, Emoji popup & Input bar */
+.fc-reply-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 5px 10px;
+  background: rgba(37, 99, 235, 0.08);
+  border-top: 1px solid var(--border);
+  border-left: 3px solid var(--accent);
+  font-size: 11px;
+  flex-shrink: 0;
+}
+.fc-reply-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.fc-reply-who {
+  font-weight: 700;
+  color: var(--accent);
+  font-size: 10.5px;
+}
+.fc-reply-txt {
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.fc-mini-close {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 15px;
+  line-height: 1;
+}
+.fc-mention-pop {
+  max-height: 130px;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  background: var(--surface-solid);
+  padding: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.fc-mention-item {
+  border: none;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  padding: 5px 8px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fc-mention-item:hover {
+  background: rgba(37, 99, 235, 0.12);
+  color: var(--accent);
+}
+.fc-emoji-pop {
+  border-top: 1px solid var(--border);
+  background: var(--surface-solid);
+  padding: 6px 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.fc-emoji-btn {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  cursor: pointer;
+  padding: 3px 5px;
+  border-radius: 6px;
+}
+.fc-emoji-btn:hover {
+  background: var(--surface-soft);
+  transform: scale(1.15);
+}
+.fc-input-wrap {
   border-top: 1px solid var(--border);
   background: var(--surface-soft);
+  flex-shrink: 0;
+}
+.fc-tools-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px 0;
+}
+.fc-tool-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.fc-tool-btn:hover {
+  background: var(--surface-solid);
+  color: var(--accent);
+}
+.fc-tool-hint {
+  margin-left: auto;
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+.fc-input-row {
+  display: flex;
+  gap: 6px;
+  padding: 5px 8px 7px;
 }
 .fc-input-row input {
   flex: 1;
@@ -1235,28 +1520,35 @@ body.dark .speech-bubble {
   border: 1px solid var(--border);
   background: var(--surface-solid);
   color: var(--text);
-  border-radius: 9px;
-  padding: 6px 8px;
-  font-size: 11.5px;
+  border-radius: 999px;
+  padding: 6px 11px;
+  font-size: 12px;
   font-family: inherit;
   outline: none;
 }
-.fc-input-row input:focus { border-color: var(--accent); }
+.fc-input-row input:focus { border-color: #0068ff; }
 .fc-send-btn {
   border: none;
-  background: var(--accent);
+  background: #0068ff;
   color: #fff;
-  border-radius: 9px;
-  padding: 0 10px;
-  font-size: 12px;
+  border-radius: 50%;
+  width: 31px;
+  height: 31px;
+  font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
+.fc-send-btn:hover { background: #0054d1; }
 @media (max-width: 1180px) {
-  #floor-chat-widget { bottom: 78px; left: 10px; width: 245px; }
+  #floor-chat-widget { bottom: 78px; left: 10px; width: 295px; }
 }
 @media (max-width: 768px) {
-  #floor-chat-widget { bottom: 132px; left: 8px; width: calc(100vw - 16px); max-width: 340px; }
+  #floor-chat-widget { bottom: 132px; left: 8px; width: calc(100vw - 16px); max-width: 350px; }
+  #floor-chat-widget.expanded { width: calc(100vw - 16px); height: 62vh; max-height: 62vh; }
 }
 
 /* Banner thông báo nổi toàn công ty khi có người mở kèo Order nước */
